@@ -1,9 +1,15 @@
 import { bouncingLogoStyle } from './bouncing-logo';
+import { breakerStyle } from './breaker';
 import { classicStyle } from './classic';
 import { growStyle } from './grow';
 import { gravityFlipStyle } from './gravity-flip';
+import { harmonyStyle } from './harmony';
+import { marbleRunStyle } from './marble-run';
+import { mergeStyle } from './merge';
 import { multiplyStyle } from './multiply';
+import { plinkoStyle } from './plinko';
 import { pongDuelStyle } from './pong-duel';
+import { raceStyle } from './race';
 import { rainbowPaintStyle } from './rainbow-paint';
 import { ringEscapeStyle } from './ring-escape';
 import { spinningPolygonStyle } from './spinning-polygon';
@@ -19,6 +25,12 @@ const STYLES: StyleFactory[] = [
   rainbowPaintStyle,
   pongDuelStyle,
   bouncingLogoStyle,
+  harmonyStyle,
+  plinkoStyle,
+  breakerStyle,
+  raceStyle,
+  marbleRunStyle,
+  mergeStyle,
 ];
 
 const BY_ID = new Map(STYLES.map((s) => [s.id, s]));

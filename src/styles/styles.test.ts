@@ -1,12 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { BUILT_IN_SONGS } from '../notes';
 import { bouncingLogoStyle } from './bouncing-logo';
+import { breakerStyle } from './breaker';
 import { classicStyle } from './classic';
 import { createRng } from './rng';
 import { growStyle } from './grow';
 import { gravityFlipStyle } from './gravity-flip';
+import { harmonyStyle } from './harmony';
+import { marbleRunStyle } from './marble-run';
+import { mergeStyle } from './merge';
 import { multiplyStyle } from './multiply';
+import { plinkoStyle } from './plinko';
 import { pongDuelStyle } from './pong-duel';
+import { raceStyle } from './race';
 import { rainbowPaintStyle } from './rainbow-paint';
 import { defaultStyleParams, styleRegistry } from './registry';
 import { ringEscapeStyle } from './ring-escape';
@@ -65,6 +71,12 @@ describe('styleRegistry', () => {
     expect(ids).toContain('rainbow-paint');
     expect(ids).toContain('pong-duel');
     expect(ids).toContain('bouncing-logo');
+    expect(ids).toContain('harmony');
+    expect(ids).toContain('plinko');
+    expect(ids).toContain('breaker');
+    expect(ids).toContain('race');
+    expect(ids).toContain('marble-run');
+    expect(ids).toContain('merge');
   });
 
   it('defaultId is classic', () => {
@@ -424,3 +436,232 @@ describe('bouncing-logo style', () => {
     expect(found).toBe(true);
   });
 });
+
+describe('harmony style', () => {
+  it('is deterministic from a seed', () => {
+    const a = resetScene(harmonyStyle, 33, { ballCount: 4, container: 'circle' });
+    const b = resetScene(harmonyStyle, 33, { ballCount: 4, container: 'circle' });
+    expect(runSteps(a, 240 * 6).map((e) => [e.midi, e.voice, e.x, e.y])).toEqual(
+      runSteps(b, 240 * 6).map((e) => [e.midi, e.voice, e.x, e.y]),
+    );
+  });
+
+  it('spawns the requested ball count', () => {
+    const scene = resetScene(harmonyStyle, 2, { ballCount: 5 });
+    const typed = scene as ReturnType<typeof harmonyStyle.create> & {
+      getBallCount(): number;
+    };
+    expect(typed.getBallCount()).toBe(5);
+  });
+
+  it('all-melody voice mode consumes song notes in order on voice 0', () => {
+    const scene = resetScene(harmonyStyle, 8, {
+      ballCount: 3,
+      voiceMode: 'all-melody',
+      ballCollisions: false,
+    });
+    const roots = runSteps(scene, 240 * 15)
+      .filter((e) => e.midi !== undefined && (e.voice ?? 0) === 0)
+      .map((e) => e.midi!);
+    expect(roots.length).toBeGreaterThan(3);
+    expect(roots).toEqual(SONG.notes.slice(0, roots.length));
+  });
+});
+
+function eventFingerprint(events: ReturnType<StyleScene['step']>) {
+  return events.map((e) => ({
+    midi: e.midi,
+    voice: e.voice ?? 0,
+    x: e.x,
+    y: e.y,
+    velocity: e.velocity,
+  }));
+}
+
+describe('plinko style', () => {
+  it('is deterministic from a seed', () => {
+    const a = resetScene(plinkoStyle, 41, { rows: 7, noteMode: 'melody' });
+    const b = resetScene(plinkoStyle, 41, { rows: 7, noteMode: 'melody' });
+    expect(eventFingerprint(runSteps(a, 240 * 8))).toEqual(
+      eventFingerprint(runSteps(b, 240 * 8)),
+    );
+  });
+
+  it('emits midi notes and registers peg hits', () => {
+    const scene = resetScene(plinkoStyle, 9, {
+      rows: 6,
+      dropInterval: 0.5,
+      noteMode: 'melody',
+    });
+    const typed = scene as ReturnType<typeof plinkoStyle.create> & {
+      getPegHitCount(): number;
+    };
+    const midis = runSteps(scene, 240 * 20)
+      .filter((e) => e.midi !== undefined)
+      .map((e) => e.midi!);
+    expect(midis.length).toBeGreaterThan(0);
+    expect(typed.getPegHitCount()).toBeGreaterThan(0);
+  });
+
+  it('lands balls in bins over time', () => {
+    const scene = resetScene(plinkoStyle, 3, {
+      rows: 5,
+      dropInterval: 0.4,
+      ballsPerDrop: 2,
+    });
+    const typed = scene as ReturnType<typeof plinkoStyle.create> & {
+      getLandedCount(): number;
+    };
+    runSteps(scene, 240 * 30);
+    expect(typed.getLandedCount()).toBeGreaterThan(0);
+  });
+});
+
+describe('breaker style', () => {
+  it('is deterministic from a seed', () => {
+    const a = resetScene(breakerStyle, 17, { wallHp: 3, segmentCount: 8 });
+    const b = resetScene(breakerStyle, 17, { wallHp: 3, segmentCount: 8 });
+    expect(eventFingerprint(runSteps(a, 240 * 8))).toEqual(
+      eventFingerprint(runSteps(b, 240 * 8)),
+    );
+  });
+
+  it('emits midi notes on wall impacts in song order (voice 0)', () => {
+    const scene = resetScene(breakerStyle, 5, {
+      wallHp: 8,
+      segmentCount: 10,
+      nestedWalls: 1,
+    });
+    const roots = runSteps(scene, 240 * 12)
+      .filter((e) => e.midi !== undefined && (e.voice ?? 0) === 0)
+      .map((e) => e.midi!);
+    expect(roots.length).toBeGreaterThan(3);
+    expect(roots).toEqual(SONG.notes.slice(0, roots.length));
+  });
+
+  it('breaks segments after enough damage', () => {
+    const scene = resetScene(breakerStyle, 11, {
+      wallHp: 2,
+      damageMode: 'fixed',
+      segmentCount: 8,
+      nestedWalls: 1,
+    });
+    const typed = scene as ReturnType<typeof breakerStyle.create> & {
+      getBrokenSegments(): number;
+    };
+    runSteps(scene, 240 * 40);
+    expect(typed.getBrokenSegments()).toBeGreaterThan(0);
+  });
+});
+
+describe('race style', () => {
+  it('is deterministic from a seed', () => {
+    const a = resetScene(raceStyle, 22, { variant: 'pegs', racerCount: 2 });
+    const b = resetScene(raceStyle, 22, { variant: 'pegs', racerCount: 2 });
+    expect(eventFingerprint(runSteps(a, 240 * 8))).toEqual(
+      eventFingerprint(runSteps(b, 240 * 8)),
+    );
+  });
+
+  it('emits midi notes during the race', () => {
+    const scene = resetScene(raceStyle, 7, {
+      variant: 'pegs',
+      racerCount: 3,
+      speedSpread: 0.1,
+    });
+    const midis = runSteps(scene, 240 * 20)
+      .filter((e) => e.midi !== undefined)
+      .map((e) => e.midi!);
+    expect(midis.length).toBeGreaterThan(0);
+  });
+
+  it('tracks racer progress', () => {
+    const scene = resetScene(raceStyle, 4, { variant: 'pegs', racerCount: 2 });
+    const typed = scene as ReturnType<typeof raceStyle.create> & {
+      getProgresses(): number[];
+    };
+    runSteps(scene, 240 * 15);
+    const progresses = typed.getProgresses();
+    expect(progresses.length).toBe(2);
+    expect(Math.max(...progresses)).toBeGreaterThan(0);
+  });
+});
+
+describe('marble-run style', () => {
+  it('is deterministic from a seed', () => {
+    const a = resetScene(marbleRunStyle, 28, {
+      marbleCount: 3,
+      courseLength: 2,
+      noteSource: 'all',
+    });
+    const b = resetScene(marbleRunStyle, 28, {
+      marbleCount: 3,
+      courseLength: 2,
+      noteSource: 'all',
+    });
+    expect(eventFingerprint(runSteps(a, 240 * 6))).toEqual(
+      eventFingerprint(runSteps(b, 240 * 6)),
+    );
+  });
+
+  it('emits midi notes from obstacle hits', () => {
+    const scene = resetScene(marbleRunStyle, 6, {
+      marbleCount: 4,
+      courseLength: 2,
+      obstacleDensity: 1,
+      noteSource: 'all',
+    });
+    const midis = runSteps(scene, 240 * 20)
+      .filter((e) => e.midi !== undefined)
+      .map((e) => e.midi!);
+    expect(midis.length).toBeGreaterThan(0);
+  });
+
+  it('has a valid leader index', () => {
+    const scene = resetScene(marbleRunStyle, 2, { marbleCount: 3 });
+    const typed = scene as ReturnType<typeof marbleRunStyle.create> & {
+      getLeaderIndex(): number;
+    };
+    runSteps(scene, 240 * 5);
+    const leader = typed.getLeaderIndex();
+    expect(leader).toBeGreaterThanOrEqual(0);
+    expect(leader).toBeLessThan(3);
+  });
+});
+
+describe('merge style', () => {
+  it('is deterministic from a seed', () => {
+    const a = resetScene(mergeStyle, 19, { dropInterval: 0.5, tierCount: 5 });
+    const b = resetScene(mergeStyle, 19, { dropInterval: 0.5, tierCount: 5 });
+    expect(eventFingerprint(runSteps(a, 240 * 10))).toEqual(
+      eventFingerprint(runSteps(b, 240 * 10)),
+    );
+  });
+
+  it('emits midi notes on merges (voice 0 follows song)', () => {
+    const scene = resetScene(mergeStyle, 1, {
+      dropInterval: 0.4,
+      tierCount: 5,
+    });
+    const roots = runSteps(scene, 240 * 40)
+      .filter((e) => e.midi !== undefined && (e.voice ?? 0) === 0)
+      .map((e) => e.midi!);
+    expect(roots.length).toBeGreaterThan(0);
+    expect(roots).toEqual(SONG.notes.slice(0, roots.length));
+  });
+
+  it('performs merges over time', () => {
+    const scene = resetScene(mergeStyle, 8, {
+      dropInterval: 0.35,
+      tierCount: 6,
+    });
+    const typed = scene as ReturnType<typeof mergeStyle.create> & {
+      getMergeCount(): number;
+      getMaxTierPresent(): number;
+    };
+    runSteps(scene, 240 * 50);
+    expect(typed.getMergeCount()).toBeGreaterThan(0);
+    expect(typed.getMaxTierPresent()).toBeGreaterThanOrEqual(1);
+  });
+});
+
