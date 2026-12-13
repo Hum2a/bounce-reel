@@ -130,7 +130,8 @@ const SpotlightCard = ({
     const edge = edgeRef.current;
     if (!root || !light || !noise || !edge) return undefined;
 
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    const reduceRef = { current: mq?.matches ?? false };
     const state = { x: 0, y: 0, presence: 0, flare: 0, time: Math.random() * 60, pressed: false, visible: true };
     const pointer = { x: 0, y: 0, active: false };
     const drawn = { light: '', edge: '', noise: '' };
@@ -193,6 +194,7 @@ const SpotlightCard = ({
         if (gap === 0) target = 1;
         else if (s.proximity > 0) target = Math.max(0, 1 - gap / s.proximity) ** 2;
       }
+      const reduce = reduceRef.current;
       if (target < 0.6 && s.ambient && state.visible) {
         if (!reduce) state.time += dt;
         const drift = 0.6 - target;
@@ -264,11 +266,24 @@ const SpotlightCard = ({
       if (pointer.active || state.presence > 0) wake();
     };
 
+    const onMotionChange = () => {
+      reduceRef.current = mq?.matches ?? false;
+      wake();
+    };
+    mq?.addEventListener('change', onMotionChange);
+
     const observer = new IntersectionObserver(entries => {
       state.visible = entries.some(entry => entry.isIntersecting);
       if (state.visible) wake();
     });
     observer.observe(root);
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => {
+            if (pointer.active || state.presence > 0 || settingsRef.current.ambient) wake();
+          })
+        : null;
+    resizeObserver?.observe(root);
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onUp);
@@ -282,7 +297,9 @@ const SpotlightCard = ({
     return () => {
       alive = false;
       cancelAnimationFrame(raf);
+      mq?.removeEventListener('change', onMotionChange);
       observer.disconnect();
+      resizeObserver?.disconnect();
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onUp);

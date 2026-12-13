@@ -331,7 +331,8 @@ const Aurora = ({
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 
     const probe = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    const reduceRef = { current: mq?.matches ?? false };
     const cache = new Map<string, number[]>();
     const parse = (value: string): number[] => {
       const cached = cache.get(value);
@@ -357,7 +358,7 @@ const Aurora = ({
       px: 0,
       py: 0.5,
       reach: 0,
-      reveal: settingsRef.current.intro && !reduce ? 0 : 1
+      reveal: settingsRef.current.intro && !reduceRef.current ? 0 : 1
     };
     let raf = 0;
     let last = 0;
@@ -401,6 +402,7 @@ const Aurora = ({
         last = 0;
         return;
       }
+      const reduce = reduceRef.current;
       const motion = reduce ? 0 : 1;
       state.clock += dt * s.speed * motion;
       const engaged = s.mouseInteraction && pointer.inside && !reduce;
@@ -421,6 +423,13 @@ const Aurora = ({
     const wake = () => {
       if (!raf && visible && !document.hidden) raf = requestAnimationFrame(frame);
     };
+
+    const onMotionChange = () => {
+      reduceRef.current = mq?.matches ?? false;
+      last = 0;
+      wake();
+    };
+    mq?.addEventListener('change', onMotionChange);
 
     const resize = () => {
       const s = settingsRef.current;
@@ -462,16 +471,25 @@ const Aurora = ({
       wake();
     };
 
-    const resizeObserver = new ResizeObserver(resize);
-    resizeObserver.observe(container);
-    const intersection = new IntersectionObserver(entries => {
-      visible = entries.some(entry => entry.isIntersecting);
-      if (visible) {
-        last = 0;
-        wake();
-      }
-    });
-    intersection.observe(container);
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
+    resizeObserver?.observe(container);
+    const onWindowResize = () => resize();
+    if (!resizeObserver) window.addEventListener('resize', onWindowResize, { passive: true });
+
+    const intersection =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(entries => {
+            visible = entries.some(entry => entry.isIntersecting);
+            if (visible) {
+              last = 0;
+              wake();
+            }
+          })
+        : null;
+    if (intersection) intersection.observe(container);
+    else visible = true;
+
     window.addEventListener('pointermove', onPointerMove, { passive: true });
     window.addEventListener('pointerdown', onPointerMove, { passive: true });
     window.addEventListener('pointerup', onPointerUp, { passive: true });
@@ -495,8 +513,10 @@ const Aurora = ({
     return () => {
       cancelAnimationFrame(raf);
       wakeRef.current = null;
-      resizeObserver.disconnect();
-      intersection.disconnect();
+      mq?.removeEventListener('change', onMotionChange);
+      resizeObserver?.disconnect();
+      intersection?.disconnect();
+      if (!resizeObserver) window.removeEventListener('resize', onWindowResize);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerdown', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
