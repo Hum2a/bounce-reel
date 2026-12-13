@@ -1,11 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { BUILT_IN_SONGS } from '../notes';
+import { bouncingLogoStyle } from './bouncing-logo';
 import { classicStyle } from './classic';
 import { createRng } from './rng';
 import { growStyle } from './grow';
 import { gravityFlipStyle } from './gravity-flip';
+import { multiplyStyle } from './multiply';
+import { pongDuelStyle } from './pong-duel';
+import { rainbowPaintStyle } from './rainbow-paint';
 import { defaultStyleParams, styleRegistry } from './registry';
 import { ringEscapeStyle } from './ring-escape';
+import { spinningPolygonStyle } from './spinning-polygon';
 import type { SharedPhysics, StyleFactory, StyleScene } from './types';
 
 const SONG = BUILT_IN_SONGS.find((s) => s.id === 'twinkle') ?? BUILT_IN_SONGS[0];
@@ -49,12 +54,17 @@ function runSteps(scene: StyleScene, steps: number, dt = 1 / 240) {
 }
 
 describe('styleRegistry', () => {
-  it('lists classic first and includes the three new styles', () => {
+  it('lists classic first and includes all registered styles', () => {
     const ids = styleRegistry.list().map((s) => s.id);
     expect(ids[0]).toBe('classic');
     expect(ids).toContain('ring-escape');
     expect(ids).toContain('grow');
     expect(ids).toContain('gravity-flip');
+    expect(ids).toContain('multiply');
+    expect(ids).toContain('spinning-polygon');
+    expect(ids).toContain('rainbow-paint');
+    expect(ids).toContain('pong-duel');
+    expect(ids).toContain('bouncing-logo');
   });
 
   it('defaultId is classic', () => {
@@ -220,5 +230,197 @@ describe('gravity-flip style', () => {
       .map((e) => e.midi!);
     expect(midis.length).toBeGreaterThan(5);
     expect(midis).toEqual(SONG.notes.slice(0, midis.length));
+  });
+});
+
+describe('multiply style', () => {
+  it('is deterministic from a seed', () => {
+    const a = resetScene(multiplyStyle, 33, { maxBalls: 32, noteThrottleMs: 20 });
+    const b = resetScene(multiplyStyle, 33, { maxBalls: 32, noteThrottleMs: 20 });
+    const eventsA = runSteps(a, 240 * 6);
+    const eventsB = runSteps(b, 240 * 6);
+    expect(eventsA.map((e) => e.midi)).toEqual(eventsB.map((e) => e.midi));
+    expect(eventsA.map((e) => [e.x, e.y, e.velocity])).toEqual(
+      eventsB.map((e) => [e.x, e.y, e.velocity]),
+    );
+  });
+
+  it('spawns extra balls after wall hits', () => {
+    const scene = resetScene(multiplyStyle, 2, {
+      maxBalls: 48,
+      spawnOnWall: true,
+      noteThrottleMs: 0,
+    });
+    const typed = scene as ReturnType<typeof multiplyStyle.create> & {
+      getBallCount(): number;
+    };
+    expect(typed.getBallCount()).toBe(1);
+    runSteps(scene, 240 * 10);
+    expect(typed.getBallCount()).toBeGreaterThan(1);
+  });
+
+  it('emits midi notes on impacts (melody voice in song order)', () => {
+    const scene = resetScene(multiplyStyle, 9, {
+      maxBalls: 16,
+      harmony: false,
+      noteThrottleMs: 0,
+    });
+    const midis = runSteps(scene, 240 * 12)
+      .filter((e) => e.midi !== undefined && (e.voice ?? 0) === 0)
+      .map((e) => e.midi!);
+    expect(midis.length).toBeGreaterThan(5);
+    expect(midis).toEqual(SONG.notes.slice(0, midis.length));
+  });
+});
+
+describe('spinning-polygon style', () => {
+  it('is deterministic from a seed', () => {
+    const a = resetScene(spinningPolygonStyle, 17, { sides: 5, rotationSpeed: 0.9 });
+    const b = resetScene(spinningPolygonStyle, 17, { sides: 5, rotationSpeed: 0.9 });
+    expect(runSteps(a, 240 * 6).map((e) => e.midi)).toEqual(
+      runSteps(b, 240 * 6).map((e) => e.midi),
+    );
+  });
+
+  it('emits midi notes in song order on edge impacts', () => {
+    const scene = resetScene(spinningPolygonStyle, 3, {
+      sides: 6,
+      rotationSpeed: 1.1,
+      useGravity: true,
+    });
+    const midis = runSteps(scene, 240 * 15)
+      .filter((e) => e.midi !== undefined)
+      .map((e) => e.midi!);
+    expect(midis.length).toBeGreaterThan(3);
+    expect(midis).toEqual(SONG.notes.slice(0, midis.length));
+  });
+
+  it('can grow sides when addSideEvery is set', () => {
+    const scene = resetScene(spinningPolygonStyle, 8, {
+      sides: 3,
+      addSideEvery: 2,
+      rotationSpeed: 1.2,
+    });
+    const typed = scene as ReturnType<typeof spinningPolygonStyle.create> & {
+      getSides(): number;
+    };
+    expect(typed.getSides()).toBe(3);
+    runSteps(scene, 240 * 20);
+    expect(typed.getSides()).toBeGreaterThan(3);
+  });
+});
+
+describe('rainbow-paint style', () => {
+  it('is deterministic from a seed', () => {
+    const a = resetScene(rainbowPaintStyle, 44, { paintMode: 'trail', hueStep: 20 });
+    const b = resetScene(rainbowPaintStyle, 44, { paintMode: 'trail', hueStep: 20 });
+    expect(runSteps(a, 240 * 5).map((e) => e.midi)).toEqual(
+      runSteps(b, 240 * 5).map((e) => e.midi),
+    );
+  });
+
+  it('emits midi notes in song order', () => {
+    const scene = resetScene(rainbowPaintStyle, 6, {
+      paintMode: 'splats',
+      endWhenFilled: false,
+    });
+    const midis = runSteps(scene, 240 * 12)
+      .filter((e) => e.midi !== undefined)
+      .map((e) => e.midi!);
+    expect(midis.length).toBeGreaterThan(5);
+    expect(midis).toEqual(SONG.notes.slice(0, midis.length));
+  });
+
+  it('increases fill estimate as paint accumulates', () => {
+    const scene = resetScene(rainbowPaintStyle, 1, {
+      paintMode: 'sectors',
+      brushWidth: 36,
+      targetFill: 100,
+      endWhenFilled: false,
+    });
+    const typed = scene as ReturnType<typeof rainbowPaintStyle.create> & {
+      getFillEstimate(): number;
+    };
+    const before = typed.getFillEstimate();
+    runSteps(scene, 240 * 15);
+    expect(typed.getFillEstimate()).toBeGreaterThan(before);
+  });
+});
+
+describe('pong-duel style', () => {
+  it('is deterministic from a seed', () => {
+    const a = resetScene(pongDuelStyle, 55, { aiError: 20, targetScore: 5 });
+    const b = resetScene(pongDuelStyle, 55, { aiError: 20, targetScore: 5 });
+    expect(runSteps(a, 240 * 8).map((e) => e.midi)).toEqual(
+      runSteps(b, 240 * 8).map((e) => e.midi),
+    );
+  });
+
+  it('emits midi notes on paddle/wall hits in song order', () => {
+    const scene = resetScene(pongDuelStyle, 7, {
+      aiError: 10,
+      paddleSpeed: 700,
+      speedUp: 8,
+    });
+    const midis = runSteps(scene, 240 * 20)
+      .filter((e) => e.midi !== undefined)
+      .map((e) => e.midi!);
+    expect(midis.length).toBeGreaterThan(3);
+    expect(midis).toEqual(SONG.notes.slice(0, midis.length));
+  });
+
+  it('accumulates hits over a rally', () => {
+    const scene = resetScene(pongDuelStyle, 12, { aiError: 4, paddleSpeed: 800 });
+    const typed = scene as ReturnType<typeof pongDuelStyle.create> & {
+      getHitCount(): number;
+    };
+    runSteps(scene, 240 * 12);
+    expect(typed.getHitCount()).toBeGreaterThan(0);
+  });
+});
+
+describe('bouncing-logo style', () => {
+  it('is deterministic from a seed', () => {
+    const a = resetScene(bouncingLogoStyle, 66, { text: 'BOUNCE', speed: 280 });
+    const b = resetScene(bouncingLogoStyle, 66, { text: 'BOUNCE', speed: 280 });
+    expect(runSteps(a, 240 * 8).map((e) => e.midi)).toEqual(
+      runSteps(b, 240 * 8).map((e) => e.midi),
+    );
+  });
+
+  it('emits midi notes on wall hits (voice 0 follows song)', () => {
+    const scene = resetScene(bouncingLogoStyle, 4, {
+      text: 'REEL',
+      speed: 320,
+      angle: 35,
+    });
+    const events = runSteps(scene, 240 * 15);
+    const roots = events
+      .filter((e) => e.midi !== undefined && (e.voice ?? 0) === 0)
+      .map((e) => e.midi!);
+    expect(roots.length).toBeGreaterThan(3);
+    expect(roots).toEqual(SONG.notes.slice(0, roots.length));
+  });
+
+  it('emits multi-voice chord events on corner hits', () => {
+    // Seed/params chosen so a corner is reached within the window.
+    let found = false;
+    for (let seed = 1; seed <= 200 && !found; seed++) {
+      const scene = resetScene(bouncingLogoStyle, seed, {
+        text: 'HI',
+        speed: 480,
+        angle: 45,
+        cornerTolerance: 16,
+      });
+      const typed = scene as ReturnType<typeof bouncingLogoStyle.create> & {
+        getCornerCount(): number;
+      };
+      const events = runSteps(scene, 240 * 45);
+      if (typed.getCornerCount() > 0) {
+        expect(events.some((e) => (e.voice ?? 0) > 0)).toBe(true);
+        found = true;
+      }
+    }
+    expect(found).toBe(true);
   });
 });

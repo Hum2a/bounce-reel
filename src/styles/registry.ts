@@ -1,7 +1,12 @@
+import { bouncingLogoStyle } from './bouncing-logo';
 import { classicStyle } from './classic';
 import { growStyle } from './grow';
 import { gravityFlipStyle } from './gravity-flip';
+import { multiplyStyle } from './multiply';
+import { pongDuelStyle } from './pong-duel';
+import { rainbowPaintStyle } from './rainbow-paint';
 import { ringEscapeStyle } from './ring-escape';
+import { spinningPolygonStyle } from './spinning-polygon';
 import type { StyleFactory, StyleRegistry } from './types';
 
 const STYLES: StyleFactory[] = [
@@ -9,6 +14,11 @@ const STYLES: StyleFactory[] = [
   ringEscapeStyle,
   growStyle,
   gravityFlipStyle,
+  multiplyStyle,
+  spinningPolygonStyle,
+  rainbowPaintStyle,
+  pongDuelStyle,
+  bouncingLogoStyle,
 ];
 
 const BY_ID = new Map(STYLES.map((s) => [s.id, s]));

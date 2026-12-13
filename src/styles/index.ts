@@ -15,3 +15,8 @@ export { classicStyle } from './classic';
 export { ringEscapeStyle } from './ring-escape';
 export { growStyle } from './grow';
 export { gravityFlipStyle } from './gravity-flip';
+export { multiplyStyle } from './multiply';
+export { spinningPolygonStyle } from './spinning-polygon';
+export { rainbowPaintStyle } from './rainbow-paint';
+export { pongDuelStyle } from './pong-duel';
+export { bouncingLogoStyle } from './bouncing-logo';
