@@ -55,7 +55,11 @@ npm run deploy
   clock.
 - **Sound**: WebAudio synthesized piano-ish tone (harmonics + decay
   envelope, no audio files or samples). Impact speed drives velocity.
-  Volume + mute controls.
+  Volume + mute controls. An original procedural acid-jazz / funk
+  **background groove** (drums, bass, Rhodes, brass) plays while idle,
+  paused, or finished; it fades out during play and is kept out of
+  exported videos. Toggle it under Look & sound. Credits in
+  `AUDIO_CREDITS.md`.
 - **Controls**: play/pause/restart, song picker + MIDI upload, gravity,
   ball speed, bounciness, circle size, shrinking-circle toggle (circle
   slowly shrinks so bounces accelerate; resets each run), ball colour,
