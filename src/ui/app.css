@@ -348,7 +348,13 @@ select:focus-visible {
 .field output {
   color: var(--text);
   font-weight: 600;
-  float: right;
+}
+
+.field-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
 }
 
 .field.slider output {
@@ -358,16 +364,130 @@ select:focus-visible {
 select,
 input[type='file'] {
   color: var(--text);
-  background: rgb(8 10 12 / 85%);
+  background-color: rgb(8 10 12 / 85%);
   border: 1px solid rgb(255 255 255 / 12%);
   border-radius: 12px;
-  padding: 0.65rem 0.75rem;
   width: 100%;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding: 0.65rem 2.4rem 0.65rem 0.75rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%23e8ff47' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.8rem center;
+  background-size: 14px;
+  cursor: pointer;
+}
+
+select option,
+select optgroup {
+  color: var(--text);
+  background: var(--ink-2);
+}
+
+select:hover,
+input[type='file']:hover {
+  border-color: rgb(232 255 71 / 35%);
+}
+
+input[type='file'] {
+  padding: 0.4rem;
+  cursor: pointer;
+}
+
+input[type='file']::file-selector-button {
+  font: inherit;
+  font-weight: 700;
+  color: var(--acid-ink);
+  background: var(--acid);
+  border: 0;
+  border-radius: 8px;
+  padding: 0.5rem 0.85rem;
+  margin-right: 0.75rem;
+  cursor: pointer;
+  transition: filter 0.15s ease;
+}
+
+input[type='file']::file-selector-button:hover {
+  filter: brightness(1.08);
+}
+
+/* Sliders: one filled-track look across Chrome, Firefox and Safari. */
 input[type='range'] {
+  -webkit-appearance: none;
+  appearance: none;
   width: 100%;
-  accent-color: var(--acid);
+  height: 28px;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+
+input[type='range']::-webkit-slider-runnable-track {
+  height: 8px;
+  border-radius: 999px;
+  border: 1px solid rgb(255 255 255 / 10%);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  background-image: linear-gradient(
+    90deg,
+    var(--acid) 0%,
+    var(--acid) var(--fill, 50%),
+    rgb(255 255 255 / 14%) var(--fill, 50%),
+    rgb(255 255 255 / 14%) 100%
+  );
+}
+
+input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  margin-top: -6px;
+  border-radius: 50%;
+  border: 2px solid #07080c;
+  background: radial-gradient(circle at 34% 28%, #ffffff 0%, #ffffff 22%, var(--acid) 70%);
+  box-shadow: 0 0 0 4px rgb(232 255 71 / 12%), 0 4px 10px rgb(0 0 0 / 45%);
+  transition: box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+input[type='range']:hover::-webkit-slider-thumb {
+  transform: scale(1.06);
+  box-shadow: 0 0 0 6px rgb(232 255 71 / 16%), 0 4px 12px rgb(0 0 0 / 5%);
+}
+
+input[type='range']:focus-visible {
+  outline: none;
+}
+
+input[type='range']:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 6px rgb(124 240 255 / 40%), 0 4px 10px rgb(0 0 0 / 45%);
+}
+
+input[type='range']::-moz-range-track {
+  height: 8px;
+  border-radius: 999px;
+  border: 1px solid rgb(255 255 255 / 10%);
+  background: rgb(255 255 255 / 14%);
+}
+
+input[type='range']::-moz-range-progress {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--acid);
+}
+
+input[type='range']::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border: 2px solid #07080c;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%, #ffffff 0%, #ffffff 22%, var(--acid) 70%);
+  box-shadow: 0 0 0 4px rgb(232 255 71 / 12%);
 }
 
 input[type='color'] {
@@ -394,11 +514,44 @@ input[type='color'] {
 }
 
 .toggle input {
-  width: 18px;
-  height: 18px;
-  accent-color: var(--acid);
-  margin-top: 1px;
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 0;
   flex: none;
+  display: grid;
+  place-content: center;
+  border-radius: 6px;
+  border: 1px solid rgb(255 255 255 / 25%);
+  background: rgb(8 10 12 / 80%);
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.toggle input::before {
+  content: '';
+  width: 10px;
+  height: 5px;
+  margin-top: -2px;
+  border-left: 2px solid var(--acid-ink);
+  border-bottom: 2px solid var(--acid-ink);
+  transform: rotate(-45deg) scale(0);
+  transition: transform 0.12s ease;
+}
+
+.toggle input:checked {
+  background: var(--acid);
+  border-color: var(--acid);
+}
+
+.toggle input:checked::before {
+  transform: rotate(-45deg) scale(1);
+}
+
+.toggle input:focus-visible {
+  outline: 2px solid var(--foam);
+  outline-offset: 2px;
 }
 
 .toggle small {
@@ -586,6 +739,26 @@ input[type='color'] {
 
   .style-tile-blurb {
     display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .hero-brand {
+    align-items: flex-start;
+    gap: 0.75rem;
+  }
+
+  .hero-orb {
+    width: 42px;
+    height: 42px;
+  }
+
+  .brand-gradient {
+    font-size: clamp(1.75rem, 8vw, 2.5rem);
+  }
+
+  .hero-tagline {
+    font-size: 0.98rem;
   }
 }
 

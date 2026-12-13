@@ -444,6 +444,7 @@ export function createBounceEngine(
       id: `prog-${Date.now()}`,
       title: melody.title.trim(),
       composer: (melody.composer ?? '').trim(),
+      group: 'Automation',
       notes: melody.notes.map((n) => Math.round(Number(n))),
     };
     songs.push(song);
@@ -624,6 +625,7 @@ export function createBounceEngine(
           id: `midi-${Date.now()}`,
           title: parsed.title,
           composer: parsed.composer,
+          group: 'Uploads',
           notes: parsed.notes,
         };
         songs.push(song);

@@ -4,10 +4,14 @@
  * so sequences carry no durations.
  */
 
+import { PERSONA_SONGS } from './persona-songs';
+
 export interface Song {
   id: string;
   title: string;
   composer: string;
+  /** Optional picker group; songs without one fall under "Built-in tunes". */
+  group?: string;
   notes: number[];
 }
 
@@ -141,4 +145,5 @@ export const BUILT_IN_SONGS: Song[] = [
   TWINKLE,
   CANON,
   GREENSLEEVES,
+  ...PERSONA_SONGS,
 ];

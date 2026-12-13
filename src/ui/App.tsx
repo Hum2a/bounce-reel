@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import Aurora from '../components/react-bits/Aurora/Aurora';
 import BlurText from '../components/react-bits/BlurText/BlurText';
 import BorderGlow from '../components/react-bits/BorderGlow/BorderGlow';
@@ -27,6 +27,52 @@ function playLabel(runState: RunState): string {
   return 'Play';
 }
 
+interface RangeFieldProps {
+  id: string;
+  label: string;
+  display: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  onChange: (value: number) => void;
+  onPointerDown?: () => void;
+}
+
+/** Range input with a stable filled track across Chrome, Firefox and Safari. */
+function RangeField({
+  id,
+  label,
+  display,
+  value,
+  min,
+  max,
+  step,
+  onChange,
+  onPointerDown,
+}: RangeFieldProps) {
+  const fill = `${Math.round(((value - min) / (max - min || 1)) * 10_000) / 100}%`;
+  return (
+    <label className="field slider" htmlFor={id}>
+      <span className="field-head">
+        {label}
+        <output htmlFor={id}>{display}</output>
+      </span>
+      <input
+        id={id}
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onPointerDown={onPointerDown}
+        onChange={(event) => onChange(Number(event.target.value))}
+        style={{ '--fill': fill } as CSSProperties}
+      />
+    </label>
+  );
+}
+
 export default function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<BounceEngine | null>(null);
@@ -49,6 +95,17 @@ export default function App() {
   const [activeFactory, setActiveFactory] = useState<StyleFactory>(() =>
     styleRegistry.get(styleRegistry.defaultId()),
   );
+
+  const songGroups = useMemo(() => {
+    const groups = new Map<string, Song[]>();
+    for (const song of songs) {
+      const key = song.group ?? 'Built-in tunes';
+      const list = groups.get(key);
+      if (list) list.push(song);
+      else groups.set(key, [song]);
+    }
+    return [...groups.entries()];
+  }, [songs]);
 
   const patchSettings = useCallback((patch: Partial<BounceSettings>) => {
     setSettings((prev) => {
@@ -382,10 +439,14 @@ export default function App() {
                   engineRef.current?.selectSong(id);
                 }}
               >
-                {songs.map((song) => (
-                  <option key={song.id} value={song.id}>
-                    {song.title} — {song.composer} ({song.notes.length} notes)
-                  </option>
+                {songGroups.map(([group, list]) => (
+                  <optgroup key={group} label={group}>
+                    {list.map((song) => (
+                      <option key={song.id} value={song.id}>
+                        {song.title} ({song.notes.length} notes)
+                      </option>
+                    ))}
+                  </optgroup>
                 ))}
               </select>
             </label>
@@ -419,58 +480,46 @@ export default function App() {
             grain={0.08}
           >
             <h2 className="deck-title">Physics</h2>
-            <label className="field slider">
-              <span>
-                Gravity <output>{settings.gravity} px/s²</output>
-              </span>
-              <input
-                type="range"
-                min={0}
-                max={1800}
-                step={20}
-                value={settings.gravity}
-                onChange={(e) => patchSettings({ gravity: Number(e.target.value) })}
-              />
-            </label>
-            <label className="field slider">
-              <span>
-                Ball speed <output>{settings.speed} px/s</output>
-              </span>
-              <input
-                type="range"
-                min={320}
-                max={950}
-                step={10}
-                value={settings.speed}
-                onChange={(e) => patchSettings({ speed: Number(e.target.value) })}
-              />
-            </label>
-            <label className="field slider">
-              <span>
-                Bounciness <output>{settings.bounciness.toFixed(2)}</output>
-              </span>
-              <input
-                type="range"
-                min={0.7}
-                max={1}
-                step={0.01}
-                value={settings.bounciness}
-                onChange={(e) => patchSettings({ bounciness: Number(e.target.value) })}
-              />
-            </label>
-            <label className="field slider">
-              <span>
-                Circle size <output>{settings.circleSize} px</output>
-              </span>
-              <input
-                type="range"
-                min={150}
-                max={248}
-                step={2}
-                value={settings.circleSize}
-                onChange={(e) => patchSettings({ circleSize: Number(e.target.value) })}
-              />
-            </label>
+            <RangeField
+              id="gravity"
+              label="Gravity"
+              display={`${settings.gravity} px/s²`}
+              value={settings.gravity}
+              min={0}
+              max={1800}
+              step={20}
+              onChange={(gravity) => patchSettings({ gravity })}
+            />
+            <RangeField
+              id="speed"
+              label="Ball speed"
+              display={`${settings.speed} px/s`}
+              value={settings.speed}
+              min={320}
+              max={950}
+              step={10}
+              onChange={(speed) => patchSettings({ speed })}
+            />
+            <RangeField
+              id="bounciness"
+              label="Bounciness"
+              display={settings.bounciness.toFixed(2)}
+              value={settings.bounciness}
+              min={0.7}
+              max={1}
+              step={0.01}
+              onChange={(bounciness) => patchSettings({ bounciness })}
+            />
+            <RangeField
+              id="circleSize"
+              label="Circle size"
+              display={`${settings.circleSize} px`}
+              value={settings.circleSize}
+              min={150}
+              max={248}
+              step={2}
+              onChange={(circleSize) => patchSettings({ circleSize })}
+            />
             <label className="toggle">
               <input
                 type="checkbox"
@@ -550,19 +599,16 @@ export default function App() {
               />
               <span>Ball trail</span>
             </label>
-            <label className="field slider">
-              <span>
-                Trail length <output>{settings.trailLength}</output>
-              </span>
-              <input
-                type="range"
-                min={4}
-                max={90}
-                step={2}
-                value={settings.trailLength}
-                onChange={(e) => patchSettings({ trailLength: Number(e.target.value) })}
-              />
-            </label>
+            <RangeField
+              id="trailLength"
+              label="Trail length"
+              display={String(settings.trailLength)}
+              value={settings.trailLength}
+              min={4}
+              max={90}
+              step={2}
+              onChange={(trailLength) => patchSettings({ trailLength })}
+            />
             <label className="toggle">
               <input
                 type="checkbox"
@@ -571,20 +617,17 @@ export default function App() {
               />
               <span>Impact flash &amp; ripple</span>
             </label>
-            <label className="field slider">
-              <span>
-                Volume <output>{Math.round(settings.volume * 100)}%</output>
-              </span>
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.05}
-                value={settings.volume}
-                onPointerDown={unlockOnce}
-                onChange={(e) => patchSettings({ volume: Number(e.target.value) })}
-              />
-            </label>
+            <RangeField
+              id="volume"
+              label="Volume"
+              display={`${Math.round(settings.volume * 100)}%`}
+              value={settings.volume}
+              min={0}
+              max={1}
+              step={0.05}
+              onPointerDown={unlockOnce}
+              onChange={(volume) => patchSettings({ volume })}
+            />
             <label className="toggle">
               <input
                 type="checkbox"

@@ -78,21 +78,26 @@ npm run deploy
   falls back to **VP9 + Opus → WebM** when AAC is unavailable. Usually
   faster than real time. Background music stays out.
 
-## Music library
+## Persona 5 note sequences
 
-`public/music/` holds a 37-track Persona 5 reference collection (130.8 MB,
-M4A/AAC) for reel source material, plus `manifest.json` (title, album,
-track, path, encoded URL, bytes, duration) and `playlist.m3u`.
+`src/persona-songs.ts` holds 72-note melody sequences for 37 Persona 5
+tracks — 24 base-game favourites plus 13 Royal / Strikers tracks. They
+appear in the tune picker under the **Persona 5** group and play through
+the same synth as the built-in tunes.
 
-Vite copies `public/` verbatim, so the files are served at `/music/…` in
-dev and in `dist/`, but **the engine never loads them**: songs are still
-note sequences (`src/notes.ts`) and sound is synthesized (`src/audio.ts`),
-and exports remain bounce-melody only. See `public/music/README.md` for
-the layout and provenance.
+No audio is stored, served or deployed. The sequences are generated
+offline by `scripts/extract-notes.mjs`, which decodes the owner's local
+M4A collection in Chrome/Edge (Web Audio) and tracks one melody line with
+harmonic salience plus Viterbi continuity:
 
-These are copyrighted Atlus / SEGA recordings, not original Bounce Reel
-audio. They are committed at the owner's request for personal use; do not
-redistribute them commercially or assume they are licence-free.
+```bash
+node scripts/extract-notes.mjs --src "C:/Users/Humza/Music/Persona 5 - Fan Favourites"
+```
+
+Extraction is automatic monophonic tracking, so the sequences approximate
+each track's lead line rather than a note-for-note score. The source
+recordings are copyrighted Atlus / SEGA works and stay on the owner's
+machine; only the derived note numbers are committed.
 
 ## Headless / automation export
 
