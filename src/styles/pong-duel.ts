@@ -296,23 +296,38 @@ class PongDuelScene implements StyleScene {
     };
   }
 
+  private matchOver(): boolean {
+    return this.scoreL >= this.targetScore || this.scoreR >= this.targetScore;
+  }
+
   private checkScore(): void {
     if (this.ball.x + this.ball.radius < 0) {
       this.scoreR++;
       this.serveDir = 1;
-      if (this.scoreR >= this.targetScore || this.scoreL >= this.targetScore) {
+      if (this.matchOver()) {
         if (this.finishAt === null) {
           this.finishAt = this.simTime + FINISH_TAIL_SECONDS;
         }
+        // Hold ball off-court during the finish tail — no extra serves/points.
+        this.ball.vx = 0;
+        this.ball.vy = 0;
+        this.ball.x = STAGE_WIDTH / 2;
+        this.ball.y = (this.courtTop + this.courtBottom) / 2;
+        return;
       }
       this.serve();
     } else if (this.ball.x - this.ball.radius > STAGE_WIDTH) {
       this.scoreL++;
       this.serveDir = -1;
-      if (this.scoreR >= this.targetScore || this.scoreL >= this.targetScore) {
+      if (this.matchOver()) {
         if (this.finishAt === null) {
           this.finishAt = this.simTime + FINISH_TAIL_SECONDS;
         }
+        this.ball.vx = 0;
+        this.ball.vy = 0;
+        this.ball.x = STAGE_WIDTH / 2;
+        this.ball.y = (this.courtTop + this.courtBottom) / 2;
+        return;
       }
       this.serve();
     }

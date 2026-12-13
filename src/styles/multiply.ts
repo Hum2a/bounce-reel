@@ -17,6 +17,7 @@ import {
   drawRing,
   drawRipples,
   drawTitle,
+  drawTrail,
   fillBackground,
   hsl,
   hexWithAlpha,
@@ -144,6 +145,8 @@ class MultiplyScene implements StyleScene {
   private overflowed = false;
   private rng: Rng = createRng(1);
   private impactCount = 0;
+  private trails: Map<number, Array<{ x: number; y: number; colour?: string }>> =
+    new Map();
 
   reset(opts: StyleResetOpts): void {
     this.song = opts.song;
@@ -177,6 +180,7 @@ class MultiplyScene implements StyleScene {
     this.sequencer = new NoteSequencer(opts.song.notes);
     this.ripples = [];
     this.particles = [];
+    this.trails = new Map();
     this.simTime = 0;
     this.finishAt = null;
     this.lastNote = '';
@@ -331,6 +335,13 @@ class MultiplyScene implements StyleScene {
     const g = shared.gravity;
     const restitution = Math.min(1, Math.max(0, shared.bounciness));
 
+    if (shared.shrinking && this.circleRadius > shared.minCircleRadius) {
+      this.circleRadius = Math.max(
+        shared.minCircleRadius,
+        this.circleRadius - shared.shrinkRate * dt,
+      );
+    }
+
     if (this.overflowed) {
       for (const p of this.particles) {
         p.vy += g * 0.3 * dt;
@@ -341,11 +352,27 @@ class MultiplyScene implements StyleScene {
       return events;
     }
 
-    for (const ball of this.balls) {
+    for (let bi = 0; bi < this.balls.length; bi++) {
+      const ball = this.balls[bi];
       if (ball.cool > 0) ball.cool--;
       ball.vy += g * dt;
       ball.x += ball.vx * dt;
       ball.y += ball.vy * dt;
+
+      if (shared.trail) {
+        let trail = this.trails.get(bi);
+        if (!trail) {
+          trail = [];
+          this.trails.set(bi, trail);
+        }
+        trail.push({
+          x: ball.x,
+          y: ball.y,
+          colour: this.colourFor(ball.hue),
+        });
+        const maxTrail = Math.max(8, Math.floor(shared.trailLength / 2));
+        while (trail.length > maxTrail) trail.shift();
+      }
 
       const dx = ball.x - this.cx;
       const dy = ball.y - this.cy;
@@ -382,7 +409,7 @@ class MultiplyScene implements StyleScene {
               strength: velocityFromImpactSpeed(vn),
             });
           }
-          this.emitNote(events, ix, iy, vn, this.balls.indexOf(ball));
+          this.emitNote(events, ix, iy, vn, bi);
           if (this.spawnOnWall) this.trySpawn(ball, nx, ny);
         }
       }
@@ -399,7 +426,8 @@ class MultiplyScene implements StyleScene {
           strength: velocityFromImpactSpeed(hit.speed),
         });
       }
-      this.emitNote(events, hit.ax, hit.ay, hit.speed, hit.ai);
+      // Prefer the higher index so seed↔copy collisions still trigger harmony.
+      this.emitNote(events, hit.ax, hit.ay, hit.speed, Math.max(hit.ai, hit.bi));
       if (this.spawnOnBall) {
         const parent = this.balls[hit.ai];
         if (parent) {
@@ -427,6 +455,16 @@ class MultiplyScene implements StyleScene {
       theme,
     );
     this.ripples = drawRipples(ctx, this.ripples, simTime, theme);
+
+    if (this.shared?.trail) {
+      for (let bi = 0; bi < this.balls.length; bi++) {
+        const trail = this.trails.get(bi);
+        const ball = this.balls[bi];
+        if (trail && ball) {
+          drawTrail(ctx, trail, this.colourFor(ball.hue), ball.radius);
+        }
+      }
+    }
 
     for (const ball of this.balls) {
       drawBall(

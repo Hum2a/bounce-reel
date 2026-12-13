@@ -150,9 +150,10 @@ class BouncingLogoScene implements StyleScene {
     this.cornerTol = num(opts.params, 'cornerTolerance', 8);
     this.showTrail = bool(opts.params, 'trail', true);
 
-    // Approximate text box from character count (logical stage coords).
+    // Collision box matches the rendered fillText maxWidth exactly.
     this.h = 52;
-    this.w = Math.max(100, Math.min(420, this.text.length * 34 + 24));
+    const maxW = STAGE_WIDTH - this.margin * 2;
+    this.w = Math.max(100, Math.min(maxW, this.text.length * 34 + 24));
     this.x = this.margin + rng() * (STAGE_WIDTH - this.w - this.margin * 2);
     this.y =
       this.topMargin +
@@ -370,7 +371,7 @@ class BouncingLogoScene implements StyleScene {
         ctx.textAlign = 'left';
         ctx.textBaseline = 'top';
         ctx.fillStyle = hsl(t.hue, 80, 58, (1 - age) * 0.35);
-        ctx.fillText(this.text, t.x, t.y, this.w + 40);
+        ctx.fillText(this.text, t.x, t.y, this.w);
       }
     }
 
@@ -390,10 +391,10 @@ class BouncingLogoScene implements StyleScene {
     ctx.shadowColor = hexWithAlpha(colour, 0.7);
     ctx.shadowBlur = 22;
     ctx.fillStyle = colour;
-    ctx.fillText(this.text, this.x, this.y + this.h / 2, this.w + 80);
+    ctx.fillText(this.text, this.x, this.y + this.h / 2, this.w);
     ctx.shadowBlur = 0;
 
-    // Soft underline bar for presence.
+    // Soft underline bar for presence (same width as collision box).
     ctx.fillStyle = hsl(this.hue, 70, 45, 0.55);
     ctx.fillRect(this.x, this.y + this.h - 6, this.w * 0.85, 4);
 

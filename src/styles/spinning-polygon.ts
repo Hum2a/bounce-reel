@@ -117,14 +117,14 @@ function closestOnSegment(
   ay: number,
   bx: number,
   by: number,
-): { x: number; y: number } {
+): { x: number; y: number; t: number } {
   const abx = bx - ax;
   const aby = by - ay;
   const len2 = abx * abx + aby * aby;
-  if (len2 === 0) return { x: ax, y: ay };
+  if (len2 === 0) return { x: ax, y: ay, t: 0 };
   let t = ((px - ax) * abx + (py - ay) * aby) / len2;
   t = Math.max(0, Math.min(1, t));
-  return { x: ax + abx * t, y: ay + aby * t };
+  return { x: ax + abx * t, y: ay + aby * t, t };
 }
 
 class SpinningPolygonScene implements StyleScene {
@@ -256,17 +256,23 @@ class SpinningPolygonScene implements StyleScene {
       const dx = this.ball.x - closest.x;
       const dy = this.ball.y - closest.y;
       const dist = Math.hypot(dx, dy);
-      const { nx, ny } = this.outwardNormal(a, b);
+      if (dist >= this.ball.radius || dist === 0) continue;
 
-      // Signed distance from ball centre to edge along outward normal.
-      // Inside the polygon this is negative; collision when > -radius.
-      const signed =
-        (this.ball.x - closest.x) * nx + (this.ball.y - closest.y) * ny;
-      const penetration = this.ball.radius + signed;
+      // Edge interior: outward edge normal. Endpoints (corners): normal from
+      // ball toward the vertex (true contact normal) so correction can't leave
+      // the ball outside near corners. Outward = toward exterior / into wall.
+      const atEndpoint = closest.t <= 1e-6 || closest.t >= 1 - 1e-6;
+      let nx: number;
+      let ny: number;
+      if (atEndpoint) {
+        nx = -dx / dist;
+        ny = -dy / dist;
+      } else {
+        ({ nx, ny } = this.outwardNormal(a, b));
+      }
 
+      const penetration = this.ball.radius - dist;
       if (penetration <= 0) continue;
-      // Prefer contacts whose closest point is near the segment (covers vertices).
-      if (dist > this.ball.radius + 2 && signed <= 0) continue;
 
       if (penetration > bestPen) {
         bestPen = penetration;
@@ -286,7 +292,7 @@ class SpinningPolygonScene implements StyleScene {
       const relVy = this.ball.vy - hitWallVy;
       const vn = relVx * hitNx + relVy * hitNy;
 
-      // Push back inside along outward normal.
+      // Push back inside along contact normal (outward from wall).
       this.ball.x -= hitNx * (bestPen + 0.5);
       this.ball.y -= hitNy * (bestPen + 0.5);
 
@@ -380,10 +386,9 @@ class SpinningPolygonScene implements StyleScene {
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
         ctx.lineTo(b.x, b.y);
-        ctx.strokeStyle = hexWithAlpha(
-          this.edgeHues ? hsl(hue, 90, 70) : theme.ripple,
-          (1 - age) * 0.9,
-        );
+        ctx.strokeStyle = this.edgeHues
+          ? hsl(hue, 90, 70, (1 - age) * 0.9)
+          : hexWithAlpha(theme.ripple, (1 - age) * 0.9);
         ctx.lineWidth = 10 * (1 - age) + 3;
         ctx.stroke();
         colour = hsl(hue, 90, 70 + (1 - age) * 12);

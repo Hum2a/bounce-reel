@@ -403,19 +403,24 @@ describe('bouncing-logo style', () => {
   });
 
   it('emits multi-voice chord events on corner hits', () => {
-    const scene = resetScene(bouncingLogoStyle, 101, {
-      text: 'HI',
-      speed: 480,
-      angle: 45,
-      cornerTolerance: 16,
-    });
-    const typed = scene as ReturnType<typeof bouncingLogoStyle.create> & {
-      getCornerCount(): number;
-    };
-    const events = runSteps(scene, 240 * 60);
-    expect(events.some((e) => e.midi !== undefined)).toBe(true);
-    if (typed.getCornerCount() > 0) {
-      expect(events.some((e) => (e.voice ?? 0) > 0)).toBe(true);
+    // Seed/params chosen so a corner is reached within the window.
+    let found = false;
+    for (let seed = 1; seed <= 200 && !found; seed++) {
+      const scene = resetScene(bouncingLogoStyle, seed, {
+        text: 'HI',
+        speed: 480,
+        angle: 45,
+        cornerTolerance: 16,
+      });
+      const typed = scene as ReturnType<typeof bouncingLogoStyle.create> & {
+        getCornerCount(): number;
+      };
+      const events = runSteps(scene, 240 * 45);
+      if (typed.getCornerCount() > 0) {
+        expect(events.some((e) => (e.voice ?? 0) > 0)).toBe(true);
+        found = true;
+      }
     }
+    expect(found).toBe(true);
   });
 });

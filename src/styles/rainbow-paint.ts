@@ -120,6 +120,9 @@ interface Sector {
   width: number; // radians
 }
 
+/** Coarse occupancy grid for true (non-overlapping) fill coverage. */
+const COVER_RES = 64;
+
 class RainbowPaintScene implements StyleScene {
   readonly id = 'rainbow-paint';
   readonly title = 'Rainbow Paint';
@@ -153,6 +156,10 @@ class RainbowPaintScene implements StyleScene {
   private prevY = 0;
   private fillEstimate = 0;
   private painted = false;
+  /** -1 = empty, else last paint hue. Never shrinks; independent of render buffers. */
+  private cover: Float32Array = new Float32Array(COVER_RES * COVER_RES);
+  private coverCells = 0;
+  private coverFilled = 0;
 
   reset(opts: StyleResetOpts): void {
     this.song = opts.song;
@@ -184,6 +191,25 @@ class RainbowPaintScene implements StyleScene {
     this.prevY = this.ball.y;
     this.fillEstimate = 0;
     this.painted = false;
+    this.initCover();
+  }
+
+  private initCover(): void {
+    this.cover = new Float32Array(COVER_RES * COVER_RES);
+    this.cover.fill(-1);
+    this.coverCells = 0;
+    this.coverFilled = 0;
+    const r = this.circle.radius;
+    const cell = (r * 2) / COVER_RES;
+    for (let j = 0; j < COVER_RES; j++) {
+      for (let i = 0; i < COVER_RES; i++) {
+        const x = this.circle.cx - r + (i + 0.5) * cell;
+        const y = this.circle.cy - r + (j + 0.5) * cell;
+        if (Math.hypot(x - this.circle.cx, y - this.circle.cy) <= r) {
+          this.coverCells++;
+        }
+      }
+    }
   }
 
   private physicsParams(): PhysicsParams {
@@ -198,44 +224,77 @@ class RainbowPaintScene implements StyleScene {
     };
   }
 
-  private updateFillEstimate(): void {
-    const area = Math.PI * this.circle.radius * this.circle.radius;
-    if (this.paintMode === 'trail') {
-      let painted = 0;
-      for (const t of this.trails) {
-        const len = Math.hypot(t.x1 - t.x0, t.y1 - t.y0);
-        painted += len * t.width;
+  private stampDisc(px: number, py: number, radius: number, hue: number): void {
+    const r = this.circle.radius;
+    const cell = (r * 2) / COVER_RES;
+    const i0 = Math.max(0, Math.floor((px - radius - (this.circle.cx - r)) / cell));
+    const i1 = Math.min(
+      COVER_RES - 1,
+      Math.floor((px + radius - (this.circle.cx - r)) / cell),
+    );
+    const j0 = Math.max(0, Math.floor((py - radius - (this.circle.cy - r)) / cell));
+    const j1 = Math.min(
+      COVER_RES - 1,
+      Math.floor((py + radius - (this.circle.cy - r)) / cell),
+    );
+    const r2 = radius * radius;
+    for (let j = j0; j <= j1; j++) {
+      for (let i = i0; i <= i1; i++) {
+        const x = this.circle.cx - r + (i + 0.5) * cell;
+        const y = this.circle.cy - r + (j + 0.5) * cell;
+        if (Math.hypot(x - this.circle.cx, y - this.circle.cy) > r) continue;
+        if ((x - px) * (x - px) + (y - py) * (y - py) > r2) continue;
+        const idx = j * COVER_RES + i;
+        if (this.cover[idx] < 0) this.coverFilled++;
+        this.cover[idx] = hue;
       }
-      this.fillEstimate = Math.min(1, painted / (area * 0.85));
-    } else if (this.paintMode === 'splats') {
-      let painted = 0;
-      for (const s of this.splats) {
-        painted += Math.PI * s.radius * s.radius * 0.7;
-      }
-      this.fillEstimate = Math.min(1, painted / area);
-    } else {
-      let covered = 0;
-      for (const s of this.sectors) covered += s.width;
-      this.fillEstimate = Math.min(1, covered / (Math.PI * 2));
+    }
+    this.fillEstimate =
+      this.coverCells === 0 ? 0 : this.coverFilled / this.coverCells;
+  }
+
+  private stampSegment(
+    x0: number,
+    y0: number,
+    x1: number,
+    y1: number,
+    width: number,
+    hue: number,
+  ): void {
+    const len = Math.hypot(x1 - x0, y1 - y0);
+    const steps = Math.max(1, Math.ceil(len / (width * 0.35)));
+    for (let s = 0; s <= steps; s++) {
+      const t = s / steps;
+      this.stampDisc(x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, width * 0.5, hue);
     }
   }
 
-  private paintOnImpact(ix: number, iy: number): void {
-    if (this.paintMode === 'splats') {
-      this.splats.push({
-        x: ix,
-        y: iy,
-        hue: this.hue,
-        radius: this.brushWidth * (0.9 + (this.splats.length % 5) * 0.08),
-      });
-    } else if (this.paintMode === 'sectors') {
-      const ang = Math.atan2(iy - this.circle.cy, ix - this.circle.cx);
-      const width = (this.brushWidth / this.circle.radius) * 1.1;
-      this.sectors.push({ angle: ang, hue: this.hue, width });
+  private stampSector(angle: number, width: number, hue: number): void {
+    const r = this.circle.radius;
+    const cell = (r * 2) / COVER_RES;
+    const half = width / 2;
+    for (let j = 0; j < COVER_RES; j++) {
+      for (let i = 0; i < COVER_RES; i++) {
+        const x = this.circle.cx - r + (i + 0.5) * cell;
+        const y = this.circle.cy - r + (j + 0.5) * cell;
+        const dx = x - this.circle.cx;
+        const dy = y - this.circle.cy;
+        const dist = Math.hypot(dx, dy);
+        if (dist > r || dist < 1) continue;
+        let a = Math.atan2(dy, dx) - angle;
+        while (a > Math.PI) a -= Math.PI * 2;
+        while (a < -Math.PI) a += Math.PI * 2;
+        if (Math.abs(a) > half) continue;
+        const idx = j * COVER_RES + i;
+        if (this.cover[idx] < 0) this.coverFilled++;
+        this.cover[idx] = hue;
+      }
     }
-    this.hue += this.hueStep;
-    this.updateFillEstimate();
+    this.fillEstimate =
+      this.coverCells === 0 ? 0 : this.coverFilled / this.coverCells;
+  }
 
+  private maybeCompleteFill(): void {
     if (
       this.endWhenFilled &&
       !this.painted &&
@@ -246,6 +305,21 @@ class RainbowPaintScene implements StyleScene {
         this.finishAt = this.simTime + FINISH_TAIL_SECONDS;
       }
     }
+  }
+
+  private paintOnImpact(ix: number, iy: number): void {
+    if (this.paintMode === 'splats') {
+      const radius = this.brushWidth * (0.9 + (this.splats.length % 5) * 0.08);
+      this.splats.push({ x: ix, y: iy, hue: this.hue, radius });
+      this.stampDisc(ix, iy, radius, this.hue);
+    } else if (this.paintMode === 'sectors') {
+      const ang = Math.atan2(iy - this.circle.cy, ix - this.circle.cx);
+      const width = (this.brushWidth / this.circle.radius) * 1.1;
+      this.sectors.push({ angle: ang, hue: this.hue, width });
+      this.stampSector(ang, width, this.hue);
+    }
+    this.hue += this.hueStep;
+    this.maybeCompleteFill();
   }
 
   step(dt: number): SoundEvent[] {
@@ -266,19 +340,17 @@ class RainbowPaintScene implements StyleScene {
         hue: this.hue,
         width: this.brushWidth,
       });
-      // Cap trail segments for performance while keeping fill estimate stable.
+      this.stampSegment(
+        this.prevX,
+        this.prevY,
+        this.ball.x,
+        this.ball.y,
+        this.brushWidth,
+        this.hue,
+      );
+      // Render buffer only — coverage lives in `cover` and never shrinks.
       if (this.trails.length > 4000) this.trails.splice(0, this.trails.length - 4000);
-      this.updateFillEstimate();
-      if (
-        this.endWhenFilled &&
-        !this.painted &&
-        this.fillEstimate >= this.targetFill
-      ) {
-        this.painted = true;
-        if (this.finishAt === null) {
-          this.finishAt = this.simTime + FINISH_TAIL_SECONDS;
-        }
-      }
+      this.maybeCompleteFill();
     }
 
     if (!impact) return [];
@@ -321,7 +393,6 @@ class RainbowPaintScene implements StyleScene {
   }
 
   draw(ctx: CanvasRenderingContext2D, simTime: number, theme: Theme): void {
-    const shared = this.shared;
     const song = this.song;
     fillBackground(ctx, theme);
     if (song) {
@@ -335,6 +406,20 @@ class RainbowPaintScene implements StyleScene {
     ctx.arc(this.circle.cx, this.circle.cy, this.circle.radius - 2, 0, Math.PI * 2);
     ctx.clip();
 
+    // Persistent coverage layer (survives trail-buffer caps).
+    const r = this.circle.radius;
+    const cell = (r * 2) / COVER_RES;
+    for (let j = 0; j < COVER_RES; j++) {
+      for (let i = 0; i < COVER_RES; i++) {
+        const hue = this.cover[j * COVER_RES + i];
+        if (hue < 0) continue;
+        const x = this.circle.cx - r + i * cell;
+        const y = this.circle.cy - r + j * cell;
+        ctx.fillStyle = hsl(hue, 82, 56, 0.92);
+        ctx.fillRect(x, y, cell + 0.5, cell + 0.5);
+      }
+    }
+
     if (this.paintMode === 'sectors') {
       for (const s of this.sectors) {
         ctx.beginPath();
@@ -347,14 +432,14 @@ class RainbowPaintScene implements StyleScene {
           s.angle + s.width / 2,
         );
         ctx.closePath();
-        ctx.fillStyle = hsl(s.hue, 80, 55, 0.85);
+        ctx.fillStyle = hsl(s.hue, 80, 55, 0.55);
         ctx.fill();
       }
     } else if (this.paintMode === 'splats') {
       for (const s of this.splats) {
         ctx.beginPath();
         ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
-        ctx.fillStyle = hsl(s.hue, 82, 56, 0.88);
+        ctx.fillStyle = hsl(s.hue, 82, 56, 0.55);
         ctx.fill();
       }
     } else {
@@ -362,7 +447,7 @@ class RainbowPaintScene implements StyleScene {
         ctx.beginPath();
         ctx.moveTo(t.x0, t.y0);
         ctx.lineTo(t.x1, t.y1);
-        ctx.strokeStyle = hsl(t.hue, 82, 56, 0.9);
+        ctx.strokeStyle = hsl(t.hue, 82, 56, 0.75);
         ctx.lineWidth = t.width;
         ctx.lineCap = 'round';
         ctx.stroke();
@@ -373,8 +458,8 @@ class RainbowPaintScene implements StyleScene {
     drawRing(ctx, this.circle, theme);
     this.ripples = drawRipples(ctx, this.ripples, simTime, theme);
 
-    const ballColour = hsl(this.hue, 85, 58);
-    drawBall(ctx, this.ball, shared?.ballColour ? ballColour : ballColour);
+    // Ball colour follows the paint hue (style identity), not the shared picker.
+    drawBall(ctx, this.ball, hsl(this.hue, 85, 58));
 
     // Fill % badge.
     const pct = Math.round(this.fillEstimate * 100);
