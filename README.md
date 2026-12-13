@@ -21,6 +21,24 @@ npm run build      # type-check + production build into dist/
 npm run preview    # serve the production build locally
 ```
 
+## Deploy
+
+The production host is the Cloudflare Worker `bounce-reel` at https://bounce.humza.website. It serves `dist/` as static assets, with SPA fallback. `workers.dev` and preview URLs are off. `wrangler.worker.toml` has no account id, and the workflow never prints secret values.
+
+**Cloudflare** — `.github/workflows/deploy-cloudflare.yml` (Actions name **Deploy**) is dispatch-only. A push does not run it. Actions → **Deploy** → **Run workflow**. It runs `npm ci`, `npm test`, `npm run build`, checks that the required secrets exist, then deploys with `wrangler deploy -c wrangler.worker.toml`.
+
+Repository secrets:
+
+- `CLOUDFLARE_API_TOKEN`
+- `CLOUDFLARE_ACCOUNT_ID`
+
+From a machine, after `npx wrangler login` or with those variables in the shell:
+
+```bash
+npm run build
+npm run deploy
+```
+
 ## What's in v1
 
 - **Stage**: canvas, 540×960 preview, exports render at 1080×1920.

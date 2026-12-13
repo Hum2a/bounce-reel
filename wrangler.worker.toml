@@ -1,0 +1,19 @@
+# Wrangler config for the Bounce Reel Worker.
+# Static assets only: there is no API and no Worker script.
+# Deploy: npm run build && npm run deploy
+# Do not set account_id. The deploy passes CLOUDFLARE_ACCOUNT_ID.
+# Preview URLs stay off. workers.dev stays off; the custom domain is the host.
+name = "bounce-reel"
+compatibility_date = "2026-12-13"
+workers_dev = false
+preview_urls = false
+
+[assets]
+directory = "./dist"
+not_found_handling = "single-page-application"
+
+# Custom domain on the humza.website zone. Pattern is the hostname only.
+[[routes]]
+pattern = "bounce.humza.website"
+zone_name = "humza.website"
+custom_domain = true
