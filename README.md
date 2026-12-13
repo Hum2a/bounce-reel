@@ -41,6 +41,10 @@ npm run deploy
 
 ## What's in v1
 
+- **Styles**: pluggable scene system (`src/styles/`). Pick a style in the
+  UI or via `?style=<id>&seed=` — **Classic** (original ball-in-circle),
+  **Ring Escape**, **Grow**, and **Gravity Flip**. Scenes are deterministic
+  from a seed and advance only on the fixed simulation clock.
 - **Stage**: canvas, 540×960 preview, exports render at 1080×1920.
   Gravity, wall collision with reflection, and energy control that eases
   the ball's speed back towards a target after each impact so it neither
