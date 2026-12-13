@@ -357,6 +357,31 @@ select:focus-visible {
   gap: 1rem;
 }
 
+/* Tune picker + audition button share one row. */
+.tune-row {
+  display: flex;
+  align-items: stretch;
+  gap: 0.5rem;
+}
+
+.tune-row select {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.audition-btn {
+  flex: none;
+  white-space: nowrap;
+  padding-inline: 0.95rem;
+  font-size: 0.92rem;
+}
+
+.audition-btn.is-playing {
+  border-color: rgb(232 255 71 / 55%);
+  background: rgb(232 255 71 / 12%);
+  color: var(--acid);
+}
+
 .field.slider output {
   font-variant-numeric: tabular-nums;
 }

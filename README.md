@@ -1,82 +1,143 @@
-# Bounce Reel
+<div align="center">
 
-A bouncing-ball melody reel maker. A ball bounces around inside a circle
-under gravity in a 9:16 frame; every wall impact plays the next note of
-the song, with a flash/ripple at the impact point and a trail behind the
-ball. Export the full run as a 1080×1920 video ready to post.
+<img src="public/favicon.svg" width="88" alt="Bounce Reel" />
 
-## Run it locally
+<h1>Bounce Reel</h1>
 
-```bash
-cd ~/workspace/bounce-reel
-npm install
-npm run dev        # then open the URL Vite prints (usually http://localhost:5173)
-```
+<p><b>Every wall hit plays the next note.</b><br />
+A melody goes in. A ball bounces around a 9:16 stage. Every impact plays the
+next note, with a flash, a ripple and a trail behind the ball. Export the run
+as a 1080&times;1920 vertical video ready for Shorts, Reels and TikTok.</p>
 
-Other commands:
+[![Live demo](https://img.shields.io/badge/live_demo-bounce.humza.website-e8ff47?style=for-the-badge&labelColor=0b0d10)](https://bounce.humza.website)
+[![React](https://img.shields.io/badge/React-19-7cf0ff?style=for-the-badge&labelColor=0b0d10&logo=react&logoColor=7cf0ff)](#stack)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178c6?style=for-the-badge&labelColor=0b0d10&logo=typescript&logoColor=3178c6)](#stack)
+[![Vite](https://img.shields.io/badge/Vite-6-646cff?style=for-the-badge&labelColor=0b0d10&logo=vite&logoColor=646cff)](#stack)
+[![Tests](https://img.shields.io/badge/tests-120_passing-3dffc0?style=for-the-badge&labelColor=0b0d10)](#stack)
 
-```bash
-npm test           # Vitest unit tests (physics, sequencing, MIDI flattening)
-npm run build      # type-check + production build into dist/
-npm run preview    # serve the production build locally
-```
+[**Play with it**](https://bounce.humza.website) &nbsp;·&nbsp;
+[Styles](#styles) &nbsp;·&nbsp;
+[Run locally](#run-it-locally) &nbsp;·&nbsp;
+[Export API](#headless--automation-export) &nbsp;·&nbsp;
+[Persona 5 tunes](#persona-5-note-sequences)
 
-## Deploy
+</div>
 
-The production host is the Cloudflare Worker `bounce-reel` at https://bounce.humza.website. It serves `dist/` as static assets, with SPA fallback. `workers.dev` and preview URLs are off. `wrangler.worker.toml` has no account id, and the workflow never prints secret values.
+<p align="center">
+  <img src="docs/screenshots/studio.png" width="72%" alt="Bounce Reel studio on desktop: a 9:16 preview stage beside the style gallery" />
+  &nbsp;
+  <img src="docs/screenshots/mobile.png" width="23%" alt="Bounce Reel on a phone: the stage fills the screen" />
+</p>
 
-**Cloudflare** — `.github/workflows/deploy-cloudflare.yml` (Actions name **Deploy**) is dispatch-only. A push does not run it. Actions → **Deploy** → **Run workflow**. It runs `npm ci`, `npm test`, `npm run build`, checks that the required secrets exist, then deploys with `wrangler deploy -c wrangler.worker.toml`.
+## How it works
 
-Repository secrets:
+1. **Pick a tune.** Five hand-encoded public-domain melodies, 37 transcribed
+   Persona 5 tracks, or drop in any `.mid` file. Chords are flattened to their
+   top note so one bounce always plays one note.
+2. **Let it bounce.** The ball runs under gravity inside a circle (or one of 15
+   other scenes). Each wall hit plays the next note — bounces set the tempo,
+   never the file.
+3. **Export the run.** A deterministic offline render repaints the whole run at
+   1080×1920 and encodes it with sound. Usually faster than real time.
 
-- `CLOUDFLARE_API_TOKEN`
-- `CLOUDFLARE_ACCOUNT_ID`
+## Styles
 
-From a machine, after `npx wrangler login` or with those variables in the shell:
+Fifteen pluggable scenes, all driven by the same note sequencer. Pick one in the
+UI or deep-link with `?style=<id>&seed=<number>`. Each one is a real simulation,
+not a canned animation.
 
-```bash
-npm run build
-npm run deploy
-```
+<table>
+  <tr>
+    <td align="center" width="20%">
+      <img src="docs/styles/classic.png" alt="Classic style" width="100%" /><br />
+      <sub><b>Classic</b><br />One ball in a circle.</sub>
+    </td>
+    <td align="center" width="20%">
+      <img src="docs/styles/ring-escape.png" alt="Ring Escape style" width="100%" /><br />
+      <sub><b>Ring Escape</b><br />Slip through spinning rings.</sub>
+    </td>
+    <td align="center" width="20%">
+      <img src="docs/styles/grow.png" alt="Grow style" width="100%" /><br />
+      <sub><b>Grow</b><br />Every bounce gets bigger.</sub>
+    </td>
+    <td align="center" width="20%">
+      <img src="docs/styles/gravity-flip.png" alt="Gravity Flip style" width="100%" /><br />
+      <sub><b>Gravity Flip</b><br />Gravity turns on a schedule.</sub>
+    </td>
+    <td align="center" width="20%">
+      <img src="docs/styles/multiply.png" alt="Multiply style" width="100%" /><br />
+      <sub><b>Multiply</b><br />Every bounce spawns a ball.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="20%">
+      <img src="docs/styles/spinning-polygon.png" alt="Spinning Polygon style" width="100%" /><br />
+      <sub><b>Spinning Polygon</b><br />Hypnotic rotating edges.</sub>
+    </td>
+    <td align="center" width="20%">
+      <img src="docs/styles/rainbow-paint.png" alt="Rainbow Paint style" width="100%" /><br />
+      <sub><b>Rainbow Paint</b><br />Paint the arena as you go.</sub>
+    </td>
+    <td align="center" width="20%">
+      <img src="docs/styles/pong-duel.png" alt="Pong Duel style" width="100%" /><br />
+      <sub><b>Pong Duel</b><br />Two paddles rally.</sub>
+    </td>
+    <td align="center" width="20%">
+      <img src="docs/styles/bouncing-logo.png" alt="Bouncing Logo style" width="100%" /><br />
+      <sub><b>Bouncing Logo</b><br />Wait for the corner hit.</sub>
+    </td>
+    <td align="center" width="20%">
+      <img src="docs/styles/harmony.png" alt="Harmony style" width="100%" /><br />
+      <sub><b>Harmony</b><br />Four voices, one melody.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="20%">
+      <img src="docs/styles/plinko.png" alt="Plinko style" width="100%" /><br />
+      <sub><b>Plinko</b><br />Pegs cascade into bins.</sub>
+    </td>
+    <td align="center" width="20%">
+      <img src="docs/styles/breaker.png" alt="Breaker style" width="100%" /><br />
+      <sub><b>Breaker</b><br />Chip the wall and escape.</sub>
+    </td>
+    <td align="center" width="20%">
+      <img src="docs/styles/race.png" alt="Race style" width="100%" /><br />
+      <sub><b>Race</b><br />First ball to the finish wins.</sub>
+    </td>
+    <td align="center" width="20%">
+      <img src="docs/styles/marble-run.png" alt="Marble Run style" width="100%" /><br />
+      <sub><b>Marble Run</b><br />Ramps, pegs and spinners.</sub>
+    </td>
+    <td align="center" width="20%">
+      <img src="docs/styles/merge.png" alt="Merge style" width="100%" /><br />
+      <sub><b>Merge</b><br />Fuse balls into bigger tiers.</sub>
+    </td>
+  </tr>
+</table>
 
-## What's in v1
+## Features
 
-- **Styles**: pluggable scene system (`src/styles/`). Pick a style in the
-  UI or via `?style=<id>&seed=` — **Classic** (original ball-in-circle),
-  **Ring Escape**, **Grow**, and **Gravity Flip**. Scenes are deterministic
-  from a seed and advance only on the fixed simulation clock.
-- **Stage**: canvas, 540×960 preview, exports render at 1080×1920.
-  Gravity, wall collision with reflection, and energy control that eases
-  the ball's speed back towards a target after each impact so it neither
-  dies nor explodes.
-- **Built-in tunes** (all public domain, hand-encoded): Für Elise
-  (opening), Ode to Joy, Twinkle Twinkle Little Star, Canon in D
-  (melody), Greensleeves.
-- **MIDI upload**: `.mid` files are parsed in-browser with
-  [`@tonejs/midi`](https://github.com/Tonejs/Midi). The melody track
-  (highest non-percussion track) is flattened to the top note of each
-  chord, so one bounce = one note. Bounces drive timing, not the MIDI
-  clock.
-- **Sound**: WebAudio synthesized piano-ish tone (harmonics + decay
-  envelope, no samples). Impact speed drives velocity.
-  Volume + mute controls. An original procedural acid-jazz / funk
-  **background groove** (drums, bass, Rhodes, brass) plays while idle,
-  paused, or finished; it fades out during play and is kept out of
-  exported videos. Toggle it under Look & sound. Credits in
-  `AUDIO_CREDITS.md`.
-- **Controls**: play/pause/restart, registry-driven style gallery +
-  per-style params + seed, song picker + MIDI upload, gravity, ball
-  speed, bounciness, circle size, shrinking-circle toggle (circle slowly
-  shrinks so bounces accelerate; resets each run), ball colour, trail
-  toggle/length, background theme (Midnight dark / Paper light / Sunset
-  colourful), impact flash toggle, note x of y progress.
-- **Export**: deterministic offline video (1080×1920) for **every**
-  registered style. `src/export/` steps the active `StyleScene` at a fixed
-  1/240 s timestep, schedules each `SoundEvent` on an `OfflineAudioContext`
-  at its exact sim time, paints via `scene.draw`, and encodes with WebCodecs
-  via [Mediabunny](https://mediabunny.dev/). Prefers **H.264 + AAC → MP4**;
-  falls back to **VP9 + Opus → WebM** when AAC is unavailable. Usually
-  faster than real time. Background music stays out.
+- **Stage** — canvas preview at 540×960, exports at 1080×1920. Gravity, wall
+  reflection, and an energy controller that eases ball speed back to a target
+  after each impact, so a run neither stalls nor explodes.
+- **Sound** — a synthesized piano-ish tone (harmonics + decay envelope, no
+  samples). Impact speed drives velocity. Plus an original procedural
+  acid-jazz / funk **background groove** that plays while idle and stays out of
+  exports. See [`AUDIO_CREDITS.md`](AUDIO_CREDITS.md).
+- **Hear a tune first** — the **Hear it** button in the Song deck plays the
+  selected tune's notes at the tempo they were transcribed at, so you can judge
+  a melody before bouncing it. It ducks the groove while it plays.
+- **MIDI upload** — `.mid` files are parsed in-browser with
+  [`@tonejs/midi`](https://github.com/Tonejs/Midi). The melody track (highest
+  non-percussion track) is flattened to the top note of each chord.
+- **Controls** — play / pause / restart, style gallery, per-style params, seed,
+  gravity, ball speed, bounciness, circle size, shrinking circle, ball colour,
+  trail toggle + length, three themes (Midnight / Paper / Sunset), impact flash,
+  and note *x* of *y* progress.
+- **Export** — WebCodecs via [Mediabunny](https://mediabunny.dev/). Prefers
+  **H.264 + AAC → MP4**, falls back to **VP9 + Opus → WebM**. The whole run is
+  re-simulated at a fixed 1/240 s step and its notes scheduled on an
+  `OfflineAudioContext`, so the video is frame-exact and repeatable.
 
 ## Songs and licensing
 
@@ -94,25 +155,64 @@ npm run catalogue -- themes
 
 ## Persona 5 note sequences
 
-`src/persona-songs.ts` holds 72-note melody sequences for 37 Persona 5
-tracks — 24 base-game favourites plus 13 Royal / Strikers tracks. They
-appear in the tune picker under **Persona 5 (personal use)** and play
-through the same synth as the built-in tunes. Automation should use
-`listSongs({ safeOnly: true })` so they are never picked for public posts.
+`src/persona-songs.ts` holds 72-note melody sequences for 37 Persona 5 tracks —
+24 base-game favourites plus 13 Royal / Strikers tracks. They appear in the tune
+picker under **Persona 5 (personal use)** and play through the same synth as the
+built-in tunes. Each carries the onset and length of every note, so **Hear it**
+replays the original rhythm. Automation should use `listSongs({ safeOnly: true })`
+so they are never picked for public posts.
 
-No audio is stored, served or deployed. The sequences are generated
-offline by `scripts/extract-notes.mjs`, which decodes the owner's local
-M4A collection in Chrome/Edge (Web Audio) and tracks one melody line with
-harmonic salience plus Viterbi continuity:
+No audio is stored, served or deployed. The sequences are generated offline by
+[`scripts/extract-notes.mjs`](scripts/extract-notes.mjs), which decodes the
+owner's local M4A collection in Chrome/Edge (Web Audio) and tracks one melody
+line with harmonic salience plus Viterbi continuity:
 
 ```bash
 node scripts/extract-notes.mjs --src "C:/Users/Humza/Music/Persona 5 - Fan Favourites"
 ```
 
-Extraction is automatic monophonic tracking, so the sequences approximate
-each track's lead line rather than a note-for-note score. The source
-recordings are copyrighted Atlus / SEGA works and stay on the owner's
-machine; only the derived note numbers are committed.
+Extraction is automatic monophonic tracking, so the sequences approximate each
+track's lead line rather than a note-for-note score. The source recordings are
+copyrighted Atlus / SEGA works and stay on the owner's machine; only the derived
+note numbers are committed.
+
+## Run it locally
+
+```bash
+git clone https://github.com/Hum2a/bounce-reel.git
+cd bounce-reel
+npm install
+npm run dev        # then open the URL Vite prints (usually http://localhost:5173)
+```
+
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Vite dev server with HMR |
+| `npm test` | Vitest units: physics, sequencing, MIDI flattening, style timelines, auditions |
+| `npm run build` | Type-check + production build into `dist/` |
+| `npm run preview` | Serve the production build locally |
+| `npm run deploy` | `wrangler deploy` the worker + `dist/` assets |
+
+## Deploy
+
+Production is the Cloudflare Worker `bounce-reel` at
+<https://bounce.humza.website>. It serves `dist/` as static assets with SPA
+fallback; `workers.dev` and preview URLs are off. `wrangler.worker.toml` carries
+no account id, and the workflow never prints secret values.
+
+**Cloudflare** — [`.github/workflows/deploy-cloudflare.yml`](.github/workflows/deploy-cloudflare.yml)
+(Actions name **Deploy**) is dispatch-only; a push does not run it. Actions →
+**Deploy** → **Run workflow**. It runs `npm ci`, `npm test`, `npm run build`,
+checks the secrets exist, then deploys with `wrangler deploy -c wrangler.worker.toml`.
+
+Repository secrets: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+
+From a machine, after `npx wrangler login` or with those variables exported:
+
+```bash
+npm run build
+npm run deploy
+```
 
 ## Headless / automation export
 
@@ -131,32 +231,38 @@ const result = await window.__bounceReel.exportVideo({
 
 Catalogue helpers: `listSongs()`, `listStyles()`, `listThemes()`.
 
-Or `?export=1&song=cancan&style=ring-escape&seed=7`. When finished,
+Or deep-link it: `?export=1&song=cancan&style=ring-escape&seed=7`. When the render finishes,
 `document.documentElement.dataset.exportReady === '1'` and
 `window.__bounceReelLastExport` holds the payload.
 
 ## Stack
 
-Vite + TypeScript + React for the site chrome. Pluggable scene styles live
-in `src/styles/` (registry). The bouncing-ball runtime lives in
-`src/engine/bounceEngine.ts`; deterministic export lives in `src/export/` —
-both stay framework-agnostic. UI motion uses adapted
-[React Bits](https://reactbits.dev) components (see `REACT_BITS_CREDIT.md`).
-Physics, sequencing, MIDI flattening, and style timelines are pure Vitest
-units.
+Vite + TypeScript + React for the site chrome. Pluggable scenes live in
+[`src/styles/`](src/styles) behind a registry; the runtime is
+[`src/engine/bounceEngine.ts`](src/engine/bounceEngine.ts) and the deterministic
+renderer is [`src/export/`](src/export) — both framework-agnostic. UI motion uses
+adapted [React Bits](https://reactbits.dev) components (see
+[`REACT_BITS_CREDIT.md`](REACT_BITS_CREDIT.md)). Physics, sequencing, MIDI
+flattening, auditions and style timelines are pure Vitest units.
 
 ## Known limitations
 
-- Export needs WebCodecs (H.264+AAC or VP9+Opus). No MediaRecorder fallback.
-- MIDI flattening is deliberately simple: one melody line, top note of
-  each chord, no rests or held-note timing (bounces set the tempo).
-- Very long MIDI files make very long videos; there's no trim control yet.
+- Export needs WebCodecs (H.264+AAC or VP9+Opus). There is no MediaRecorder
+  fallback.
+- MIDI flattening is deliberately simple: one melody line, top note of each
+  chord, no rests or held-note timing — bounces set the tempo.
+- Very long MIDI files make very long videos; there is no trim control yet.
 - `includeBackgroundMusic: true` is rejected for now.
 
 ## V2 ideas
 
-- Optional background music mix-in for exports when explicitly enabled.
+- Optional background-music mix-in for exports when explicitly enabled.
 - Note-length-aware bounce timing (rests and long notes shape the rhythm).
 - Multiple balls / harmony ball for chords instead of flattening.
 - Custom text overlay, watermark toggle, more themes and ball skins.
-- Trim/loop controls and a "first 15 seconds" export preset.
+- Trim / loop controls and a "first 15 seconds" export preset.
+
+<div align="center">
+<sub>Bounce-melody piano and background groove are synthesized live in the browser — no samples, no bundled audio.
+<a href="AUDIO_CREDITS.md">Audio credits</a> &nbsp;·&nbsp; <a href="REACT_BITS_CREDIT.md">React Bits credits</a></sub>
+</div>
