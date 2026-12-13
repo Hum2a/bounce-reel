@@ -74,9 +74,12 @@ npm run deploy
 
 ## Stack
 
-Vite + TypeScript, vanilla (no framework — it's one canvas plus controls,
-so React would be dead weight). Physics, note sequencing and MIDI
-flattening are pure modules with Vitest unit tests.
+Vite + TypeScript + React for the site chrome. The bouncing-ball runtime
+(physics, canvas draw, Web Audio, MediaRecorder export) lives in
+`src/engine/bounceEngine.ts` and stays framework-agnostic. UI motion uses
+adapted [React Bits](https://reactbits.dev) components (see
+`REACT_BITS_CREDIT.md`). Physics, note sequencing and MIDI flattening are
+pure modules with Vitest unit tests.
 
 ## Known limitations
 
