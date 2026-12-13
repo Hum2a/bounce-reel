@@ -1,16 +1,9 @@
 /**
- * Canvas themes (exported video look) and UI style-gallery metadata.
- * More reel visual styles can be added later without reshaping the controls.
+ * Canvas background themes (exported video look).
+ * Scene styles (Classic, Ring Escape, …) live in `src/styles/` registry.
  */
 
-export interface Theme {
-  background: [string, string];
-  ring: string;
-  ringGlow: string;
-  text: string;
-  subtext: string;
-  ripple: string;
-}
+import type { Theme } from './styles';
 
 /** Logical stage themes — must stay stable so exports keep looking the same. */
 export const THEMES: Record<string, Theme> = {
@@ -40,31 +33,27 @@ export const THEMES: Record<string, Theme> = {
   },
 };
 
-/** Gallery entry for the Look panel — extend this list as new styles ship. */
-export interface VisualStyle {
-  id: string;
+/** Background-theme chips in the Look panel. */
+export interface BackgroundThemeOption {
+  id: keyof typeof THEMES;
   label: string;
   blurb: string;
-  /** Maps to a key in THEMES for now; later styles may add their own renderers. */
-  themeKey: keyof typeof THEMES;
   swatch: [string, string];
   accent: string;
 }
 
-export const VISUAL_STYLES: VisualStyle[] = [
+export const BACKGROUND_THEMES: BackgroundThemeOption[] = [
   {
-    id: 'midnight',
+    id: 'dark',
     label: 'Midnight',
     blurb: 'Deep stage, soft neon ring',
-    themeKey: 'dark',
     swatch: ['#141b30', '#070a14'],
     accent: '#ffd166',
   },
   {
-    id: 'paper',
+    id: 'light',
     label: 'Paper',
     blurb: 'Light court, ink ring',
-    themeKey: 'light',
     swatch: ['#fdfaf2', '#eee6d4'],
     accent: '#e4572e',
   },
@@ -72,12 +61,7 @@ export const VISUAL_STYLES: VisualStyle[] = [
     id: 'sunset',
     label: 'Sunset',
     blurb: 'Hot gradient, golden ripple',
-    themeKey: 'sunset',
     swatch: ['#3b1054', '#c73e5e'],
     accent: '#ffe29a',
   },
 ];
-
-export function styleForThemeKey(themeKey: string): VisualStyle {
-  return VISUAL_STYLES.find((s) => s.themeKey === themeKey) ?? VISUAL_STYLES[0];
-}

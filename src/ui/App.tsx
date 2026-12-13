@@ -3,13 +3,12 @@ import Aurora from '../components/react-bits/Aurora/Aurora';
 import BlurText from '../components/react-bits/BlurText/BlurText';
 import BorderGlow from '../components/react-bits/BorderGlow/BorderGlow';
 import ClickSpark from '../components/react-bits/ClickSpark/ClickSpark';
-import Counter from '../components/react-bits/Counter/Counter';
 import GradientText from '../components/react-bits/GradientText/GradientText';
 import Magnet from '../components/react-bits/Magnet/Magnet';
 import SpotlightCard from '../components/react-bits/SpotlightCard/SpotlightCard';
 import {
   createBounceEngine,
-  DEFAULT_SETTINGS,
+  createDefaultSettings,
   type BounceEngine,
   type BounceSettings,
   type DownloadInfo,
@@ -17,8 +16,10 @@ import {
 import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion';
 import { loadMusicEnabled, type RunState } from '../music';
 import type { Song } from '../notes';
+import { styleRegistry, type StyleFactory } from '../styles';
+import { BACKGROUND_THEMES } from '../themes';
 import { StyleGallery } from './StyleGallery';
-import type { VisualStyle } from '../themes';
+import { StyleParams } from './StyleParams';
 
 function playLabel(runState: RunState): string {
   if (runState === 'playing') return 'Pause';
@@ -30,7 +31,7 @@ export default function App() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<BounceEngine | null>(null);
   const settingsRef = useRef<BounceSettings>({
-    ...DEFAULT_SETTINGS,
+    ...createDefaultSettings(),
     music: loadMusicEnabled(),
   });
   const reducedMotion = usePrefersReducedMotion();
@@ -40,11 +41,14 @@ export default function App() {
   const [songId, setSongId] = useState('');
   const [runState, setRunState] = useState<RunState>('idle');
   const [exporting, setExporting] = useState(false);
-  const [played, setPlayed] = useState(0);
-  const [total, setTotal] = useState(0);
+  const [progressLabel, setProgressLabel] = useState('—');
+  const [progressFraction, setProgressFraction] = useState(0);
   const [noteName, setNoteName] = useState('');
   const [status, setStatus] = useState('');
   const [download, setDownload] = useState<DownloadInfo | null>(null);
+  const [activeFactory, setActiveFactory] = useState<StyleFactory>(() =>
+    styleRegistry.get(styleRegistry.defaultId()),
+  );
 
   const patchSettings = useCallback((patch: Partial<BounceSettings>) => {
     setSettings((prev) => {
@@ -60,10 +64,10 @@ export default function App() {
     if (!canvas) return;
 
     const engine = createBounceEngine(canvas, settingsRef, {
-      onProgress: (p, t, name) => {
-        setPlayed(p);
-        setTotal(t);
-        setNoteName(name);
+      onProgress: ({ label, fraction, noteName: note }) => {
+        setProgressLabel(label);
+        setProgressFraction(fraction);
+        setNoteName(note);
       },
       onStatus: setStatus,
       onTransport: ({ runState: rs, exporting: ex }) => {
@@ -80,10 +84,21 @@ export default function App() {
         setSongs(list);
         setSongId(selectedId);
       },
+      onStyleChange: (factory, params, seed) => {
+        setActiveFactory(factory);
+        setSettings((prev) => {
+          const next = {
+            ...prev,
+            styleId: factory.id,
+            styleParams: params,
+            seed,
+          };
+          settingsRef.current = { ...settingsRef.current, ...next };
+          return next;
+        });
+      },
     });
     engineRef.current = engine;
-
-    // Sync React state if query params mutated settings inside the engine.
     setSettings({ ...settingsRef.current });
 
     return () => {
@@ -101,12 +116,12 @@ export default function App() {
     };
   }, []);
 
-  const onStyleSelect = (style: VisualStyle) => {
+  const onStyleSelect = (factory: StyleFactory) => {
     unlockOnce();
-    patchSettings({ theme: style.themeKey });
+    engineRef.current?.setStyle(factory.id);
   };
 
-  const progressPct = total === 0 ? 0 : (played / total) * 100;
+  const progressPct = Math.min(100, Math.max(0, progressFraction * 100));
 
   return (
     <ClickSpark
@@ -251,19 +266,7 @@ export default function App() {
 
           <div className="progress-panel">
             <div className="progress-row">
-              <span className="progress-label">
-                Note{' '}
-                <Counter
-                  value={played}
-                  fontSize="1.05rem"
-                  fontWeight={700}
-                  textColor="#e8ff47"
-                  duration={reducedMotion ? 0 : 280}
-                  bounce={reducedMotion ? 0 : 0.15}
-                  motionBlur={!reducedMotion}
-                />
-                <span className="progress-of"> of {total}</span>
-              </span>
+              <span className="progress-label">{progressLabel}</span>
               <span className="now-playing" aria-live="polite">
                 {noteName ? `♪ ${noteName}` : ''}
               </span>
@@ -304,6 +307,66 @@ export default function App() {
             theme="dark"
             intensity={reducedMotion ? 0.2 : 0.7}
             borderGlow={0.45}
+            grain={0.08}
+          >
+            <h2 className="deck-title">Style</h2>
+            <p className="hint look-intro">
+              Scene styles from the registry — new ones appear here automatically.
+            </p>
+            <StyleGallery
+              selectedId={settings.styleId}
+              onSelect={onStyleSelect}
+              disabled={exporting}
+            />
+            <p className="hint style-description">{activeFactory.description}</p>
+            <label className="field seed-field">
+              <span>Seed</span>
+              <div className="seed-row">
+                <input
+                  type="number"
+                  min={1}
+                  step={1}
+                  value={settings.seed}
+                  disabled={exporting}
+                  onChange={(e) => {
+                    const seed = Number(e.target.value);
+                    if (!Number.isFinite(seed)) return;
+                    settingsRef.current = { ...settingsRef.current, seed };
+                    setSettings((prev) => ({ ...prev, seed }));
+                    engineRef.current?.setSeed(seed);
+                  }}
+                />
+                <button
+                  type="button"
+                  className="btn btn-ghost seed-random"
+                  disabled={exporting}
+                  onClick={() => {
+                    const seed = (Math.floor(Math.random() * 0xffffffff) || 1) >>> 0;
+                    settingsRef.current = { ...settingsRef.current, seed };
+                    setSettings((prev) => ({ ...prev, seed }));
+                    engineRef.current?.setSeed(seed);
+                  }}
+                >
+                  Random
+                </button>
+              </div>
+            </label>
+            <StyleParams
+              params={activeFactory.params}
+              values={settings.styleParams}
+              disabled={exporting}
+              onChange={(key, value) => {
+                engineRef.current?.setStyleParam(key, value);
+              }}
+            />
+          </SpotlightCard>
+
+          <SpotlightCard
+            className="deck-card"
+            spotlightColor="rgba(124, 240, 255, 0.16)"
+            theme="dark"
+            intensity={reducedMotion ? 0.2 : 0.65}
+            borderGlow={0.4}
             grain={0.08}
           >
             <h2 className="deck-title">Song</h2>
@@ -438,14 +501,38 @@ export default function App() {
             grain={0.08}
           >
             <h2 className="deck-title">Look &amp; sound</h2>
-            <p className="hint look-intro">
-              Reel style — more looks will land here as a gallery.
-            </p>
-            <StyleGallery
-              selectedThemeKey={settings.theme}
-              onSelect={onStyleSelect}
-              disabled={exporting}
-            />
+            <p className="hint look-intro">Background theme for the stage (export look).</p>
+            <div className="theme-gallery" role="listbox" aria-label="Background theme">
+              {BACKGROUND_THEMES.map((theme) => {
+                const selected = settings.theme === theme.id;
+                return (
+                  <button
+                    key={theme.id}
+                    type="button"
+                    role="option"
+                    aria-selected={selected}
+                    className={`style-tile${selected ? ' is-selected' : ''}`}
+                    disabled={exporting}
+                    onClick={() => patchSettings({ theme: theme.id })}
+                  >
+                    <span
+                      className="style-tile-swatch"
+                      style={{
+                        background: `linear-gradient(160deg, ${theme.swatch[0]}, ${theme.swatch[1]})`,
+                      }}
+                      aria-hidden="true"
+                    >
+                      <span className="style-tile-ball" style={{ background: theme.accent }} />
+                      <span className="style-tile-ring" />
+                    </span>
+                    <span className="style-tile-copy">
+                      <span className="style-tile-label">{theme.label}</span>
+                      <span className="style-tile-blurb">{theme.blurb}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
 
             <label className="field colour-field">
               <span>Ball colour</span>
@@ -514,10 +601,10 @@ export default function App() {
                 onPointerDown={unlockOnce}
                 onChange={(e) => {
                   unlockOnce();
-                  const music = e.target.checked;
-                  patchSettings({ music });
+                  const musicOn = e.target.checked;
+                  patchSettings({ music: musicOn });
                   setStatus(
-                    music
+                    musicOn
                       ? 'Background groove on — fades out while the ball is playing.'
                       : 'Background groove off.',
                   );

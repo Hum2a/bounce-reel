@@ -1,18 +1,9 @@
 /**
- * Framework-agnostic Bounce Reel runtime: physics loop, canvas draw, audio,
- * and MediaRecorder export. The React shell owns chrome; this owns the stage.
+ * Framework-agnostic Bounce Reel runtime: StyleScene loop, audio, and
+ * MediaRecorder export. The React shell owns chrome; this owns the stage.
  */
-import {
-  STAGE_HEIGHT,
-  STAGE_WIDTH,
-  createBall,
-  stepPhysics,
-  type BallState,
-  type CircleState,
-  type Impact,
-  type PhysicsParams,
-} from '../physics';
-import { BUILT_IN_SONGS, NoteSequencer, midiToName, type Song } from '../notes';
+import { STAGE_HEIGHT, STAGE_WIDTH } from '../physics';
+import { BUILT_IN_SONGS, midiToName, type Song } from '../notes';
 import { parseMidiFile } from '../midi';
 import { PianoSynth } from '../audio';
 import {
@@ -21,6 +12,13 @@ import {
   type RunState,
 } from '../music';
 import { THEMES } from '../themes';
+import {
+  defaultStyleParams,
+  styleRegistry,
+  type SharedPhysics,
+  type StyleFactory,
+  type StyleScene,
+} from '../styles';
 
 export interface BounceSettings {
   gravity: number;
@@ -36,6 +34,9 @@ export interface BounceSettings {
   volume: number;
   mute: boolean;
   music: boolean;
+  styleId: string;
+  styleParams: Record<string, unknown>;
+  seed: number;
 }
 
 export interface DownloadInfo {
@@ -44,12 +45,19 @@ export interface DownloadInfo {
   meta: string;
 }
 
+export interface ProgressInfo {
+  label: string;
+  fraction: number;
+  noteName: string;
+}
+
 export interface BounceEngineCallbacks {
-  onProgress: (played: number, total: number, noteName: string) => void;
+  onProgress: (info: ProgressInfo) => void;
   onStatus: (message: string) => void;
   onTransport: (state: { runState: RunState; exporting: boolean }) => void;
   onDownload: (info: DownloadInfo | null) => void;
   onSongsChange: (songs: Song[], selectedId: string) => void;
+  onStyleChange: (factory: StyleFactory, params: Record<string, unknown>, seed: number) => void;
 }
 
 export interface BounceEngine {
@@ -59,27 +67,38 @@ export interface BounceEngine {
   cancelExport: () => void;
   selectSong: (id: string) => void;
   loadMidiFile: (file: File) => Promise<void>;
+  setStyle: (id: string, nextSeed?: number) => void;
+  setStyleParam: (key: string, value: unknown) => void;
+  setSeed: (seed: number) => void;
   unlockMusic: () => void;
   notifySettingsChanged: () => void;
   dispose: () => void;
   getSnapshot: () => unknown;
 }
 
-export const DEFAULT_SETTINGS: BounceSettings = {
-  gravity: 900,
-  speed: 620,
-  bounciness: 0.96,
-  circleSize: 216,
-  shrinking: false,
-  theme: 'dark',
-  ballColour: '#ffd166',
-  trail: true,
-  trailLength: 38,
-  flash: true,
-  volume: 0.8,
-  mute: false,
-  music: true,
-};
+export function createDefaultSettings(): BounceSettings {
+  const factory = styleRegistry.get(styleRegistry.defaultId());
+  return {
+    gravity: 900,
+    speed: 620,
+    bounciness: 0.96,
+    circleSize: 216,
+    shrinking: false,
+    theme: 'dark',
+    ballColour: '#ffd166',
+    trail: true,
+    trailLength: 38,
+    flash: true,
+    volume: 0.8,
+    mute: false,
+    music: true,
+    styleId: factory.id,
+    styleParams: defaultStyleParams(factory),
+    seed: 1,
+  };
+}
+
+export const DEFAULT_SETTINGS: BounceSettings = createDefaultSettings();
 
 export function createBounceEngine(
   canvas: HTMLCanvasElement,
@@ -89,27 +108,12 @@ export function createBounceEngine(
   const ctx = canvas.getContext('2d')!;
   const songs: Song[] = [...BUILT_IN_SONGS];
   let currentSong: Song = songs[0];
-  let sequencer = new NoteSequencer(currentSong.notes);
 
-  const circle: CircleState = {
-    cx: STAGE_WIDTH / 2,
-    cy: STAGE_HEIGHT / 2 + 30,
-    radius: settingsRef.current.circleSize,
-  };
-  let ball: BallState = createBall(circle, settingsRef.current.speed);
-
+  let currentFactory: StyleFactory = styleRegistry.get(settingsRef.current.styleId);
+  let scene: StyleScene = currentFactory.create();
   let runState: RunState = 'idle';
   let exporting = false;
-  let finishTailUntil = 0;
-
-  interface Ripple {
-    x: number;
-    y: number;
-    born: number;
-    strength: number;
-  }
-  let ripples: Ripple[] = [];
-  let trail: Array<{ x: number; y: number }> = [];
+  let simTime = 0;
   let lastNoteName = '';
 
   const synth = new PianoSynth();
@@ -138,15 +142,20 @@ export function createBounceEngine(
     music.sync(runState, exporting);
   }
 
-  function physicsParams(): PhysicsParams {
+  function sharedPhysics(): SharedPhysics {
     const s = settings();
     return {
       gravity: s.gravity,
       bounciness: s.bounciness,
       targetSpeed: s.speed,
+      circleRadius: s.circleSize,
       shrinking: s.shrinking,
       shrinkRate: 4.2,
       minCircleRadius: 104,
+      ballColour: s.ballColour,
+      trail: s.trail,
+      trailLength: s.trailLength,
+      flash: s.flash,
     };
   }
 
@@ -155,7 +164,13 @@ export function createBounceEngine(
   }
 
   function updateProgress(): void {
-    callbacks.onProgress(sequencer.played, sequencer.total, lastNoteName);
+    const prog = scene.progress?.() ?? { label: '—', fraction: 0 };
+    const note = scene.lastNoteName?.() || lastNoteName;
+    callbacks.onProgress({
+      label: prog.label || '—',
+      fraction: prog.fraction,
+      noteName: note,
+    });
   }
 
   function updateTransport(): void {
@@ -163,15 +178,21 @@ export function createBounceEngine(
     music.sync(runState, exporting);
   }
 
+  function emitStyleChange(): void {
+    const s = settings();
+    callbacks.onStyleChange(currentFactory, { ...s.styleParams }, s.seed);
+  }
+
   function resetRun(): void {
     const s = settings();
-    circle.radius = s.circleSize;
-    ball = createBall(circle, s.speed);
-    sequencer = new NoteSequencer(currentSong.notes);
-    ripples = [];
-    trail = [];
+    simTime = 0;
     lastNoteName = '';
-    finishTailUntil = 0;
+    scene.reset({
+      seed: s.seed,
+      song: currentSong,
+      params: { ...s.styleParams },
+      shared: sharedPhysics(),
+    });
     updateProgress();
   }
 
@@ -187,139 +208,20 @@ export function createBounceEngine(
     music.sync(runState, exporting);
   }
 
-  function onImpact(impact: Impact, now: number): void {
-    const note = sequencer.next();
-    if (note === null) return;
-
-    const velocity = Math.min(1, Math.max(0.25, impact.speed / 750));
-    synth.playNote(note, velocity);
-    lastNoteName = midiToName(note);
-
-    if (settings().flash) {
-      ripples.push({ x: impact.x, y: impact.y, born: now, strength: velocity });
+  function onSoundEvents(events: ReturnType<StyleScene['step']>): void {
+    for (const ev of events) {
+      if (ev.midi === undefined) continue;
+      synth.playNote(ev.midi, ev.velocity);
+      lastNoteName = midiToName(ev.midi);
     }
-    updateProgress();
-
-    if (sequencer.finished) {
-      finishTailUntil = now + 1600;
-    }
+    if (events.length > 0) updateProgress();
   }
 
-  function draw(now: number): void {
-    const s = settings();
-    const theme = THEMES[s.theme] ?? THEMES.dark;
+  function drawFrame(): void {
+    const theme = THEMES[settings().theme] ?? THEMES.dark;
     const scale = canvas.width / STAGE_WIDTH;
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
-
-    const gradient = ctx.createLinearGradient(0, 0, 0, STAGE_HEIGHT);
-    gradient.addColorStop(0, theme.background[0]);
-    gradient.addColorStop(1, theme.background[1]);
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, STAGE_WIDTH, STAGE_HEIGHT);
-
-    ctx.textAlign = 'center';
-    ctx.fillStyle = theme.text;
-    ctx.font = '700 34px Inter, system-ui, sans-serif';
-    ctx.fillText(currentSong.title, STAGE_WIDTH / 2, 108, STAGE_WIDTH - 60);
-    ctx.fillStyle = theme.subtext;
-    ctx.font = '400 21px Inter, system-ui, sans-serif';
-    ctx.fillText(currentSong.composer, STAGE_WIDTH / 2, 142, STAGE_WIDTH - 60);
-
-    ctx.beginPath();
-    ctx.arc(circle.cx, circle.cy, circle.radius, 0, Math.PI * 2);
-    ctx.strokeStyle = theme.ringGlow;
-    ctx.lineWidth = 16;
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(circle.cx, circle.cy, circle.radius, 0, Math.PI * 2);
-    ctx.strokeStyle = theme.ring;
-    ctx.lineWidth = 5;
-    ctx.stroke();
-
-    ripples = ripples.filter((r) => now - r.born < 650);
-    for (const ripple of ripples) {
-      const age = (now - ripple.born) / 650;
-      ctx.beginPath();
-      ctx.arc(ripple.x, ripple.y, 8 + age * 64, 0, Math.PI * 2);
-      ctx.strokeStyle = hexWithAlpha(theme.ripple, (1 - age) * 0.85);
-      ctx.lineWidth = 4 * (1 - age) + 1;
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(ripple.x, ripple.y, 10 * (1 - age) + 2, 0, Math.PI * 2);
-      ctx.fillStyle = hexWithAlpha(theme.ripple, (1 - age) * ripple.strength);
-      ctx.fill();
-    }
-
-    if (s.trail && trail.length > 1) {
-      const colour = s.ballColour;
-      for (let i = 1; i < trail.length; i++) {
-        const t = i / trail.length;
-        ctx.beginPath();
-        ctx.moveTo(trail[i - 1].x, trail[i - 1].y);
-        ctx.lineTo(trail[i].x, trail[i].y);
-        ctx.strokeStyle = hexWithAlpha(colour, t * 0.55);
-        ctx.lineWidth = 2 + t * (ball.radius * 0.9);
-        ctx.lineCap = 'round';
-        ctx.stroke();
-      }
-    }
-
-    const ballGradient = ctx.createRadialGradient(
-      ball.x - ball.radius * 0.35,
-      ball.y - ball.radius * 0.4,
-      ball.radius * 0.15,
-      ball.x,
-      ball.y,
-      ball.radius,
-    );
-    ballGradient.addColorStop(0, '#ffffff');
-    ballGradient.addColorStop(0.35, s.ballColour);
-    ballGradient.addColorStop(1, shade(s.ballColour, -45));
-    ctx.beginPath();
-    ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
-    ctx.fillStyle = ballGradient;
-    ctx.shadowColor = hexWithAlpha(s.ballColour, 0.65);
-    ctx.shadowBlur = 26;
-    ctx.fill();
-    ctx.shadowBlur = 0;
-
-    const barWidth = STAGE_WIDTH - 96;
-    ctx.fillStyle = hexWithAlpha(theme.ring, 0.22);
-    roundRect(48, STAGE_HEIGHT - 64, barWidth, 6, 3);
-    ctx.fill();
-    if (sequencer.total > 0) {
-      ctx.fillStyle = theme.ripple;
-      roundRect(48, STAGE_HEIGHT - 64, barWidth * (sequencer.played / sequencer.total), 6, 3);
-      ctx.fill();
-    }
-  }
-
-  function roundRect(x: number, y: number, w: number, h: number, r: number): void {
-    ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.arcTo(x + w, y, x + w, y + h, r);
-    ctx.arcTo(x + w, y + h, x, y + h, r);
-    ctx.arcTo(x, y + h, x, y, r);
-    ctx.arcTo(x, y, x + w, y, r);
-    ctx.closePath();
-  }
-
-  function hexWithAlpha(hex: string, alpha: number): string {
-    const { r, g, b } = parseHex(hex);
-    return `rgba(${r},${g},${b},${Math.min(1, Math.max(0, alpha))})`;
-  }
-
-  function shade(hex: string, amount: number): string {
-    const { r, g, b } = parseHex(hex);
-    const clamp = (v: number) => Math.min(255, Math.max(0, v + amount));
-    return `rgb(${clamp(r)},${clamp(g)},${clamp(b)})`;
-  }
-
-  function parseHex(hex: string): { r: number; g: number; b: number } {
-    const value = hex.replace('#', '');
-    const full = value.length === 3 ? value.split('').map((c) => c + c).join('') : value;
-    const n = parseInt(full, 16);
-    return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+    scene.draw(ctx, simTime, theme);
   }
 
   let lastFrame = performance.now();
@@ -333,26 +235,23 @@ export function createBounceEngine(
 
     if (runState === 'playing') {
       accumulator += dt;
-      const params = physicsParams();
       while (accumulator >= SUBSTEP) {
-        const impact = stepPhysics(ball, circle, params, SUBSTEP);
-        if (impact) onImpact(impact, now);
+        const events = scene.step(SUBSTEP);
+        simTime += SUBSTEP;
+        onSoundEvents(events);
         accumulator -= SUBSTEP;
       }
-      trail.push({ x: ball.x, y: ball.y });
-      const maxTrail = settings().trailLength;
-      while (trail.length > maxTrail) trail.shift();
+      updateProgress();
 
-      if (sequencer.finished && finishTailUntil > 0 && now >= finishTailUntil) {
+      if (scene.isFinished()) {
         runState = 'finished';
-        finishTailUntil = 0;
         updateTransport();
         if (exporting) stopExport();
         else setStatus('Finished — play again, tweak the physics, or export the video.');
       }
     }
 
-    draw(now);
+    drawFrame();
     raf = requestAnimationFrame(frame);
   }
 
@@ -448,10 +347,54 @@ export function createBounceEngine(
     const url = URL.createObjectURL(blob);
     callbacks.onDownload({
       url,
-      filename: `bounce-reel-${safeTitle || 'song'}.${extension}`,
+      filename: `bounce-reel-${currentFactory.id}-${safeTitle || 'song'}.${extension}`,
       meta: `${extension.toUpperCase()} · 1080×1920 · ${(blob.size / 1_048_576).toFixed(1)} MB`,
     });
     setStatus('Done — your video is ready to download and post.');
+  }
+
+  function setStyle(id: string, nextSeed?: number): void {
+    const factory =
+      styleRegistry.list().find((s) => s.id === id) ??
+      styleRegistry.get(styleRegistry.defaultId());
+    currentFactory = factory;
+    scene = factory.create();
+    const params = defaultStyleParams(factory);
+    const seed =
+      nextSeed !== undefined
+        ? nextSeed >>> 0 || 1
+        : settings().seed;
+    settingsRef.current = {
+      ...settingsRef.current,
+      styleId: factory.id,
+      styleParams: params,
+      seed,
+    };
+    emitStyleChange();
+    runState = 'idle';
+    resetRun();
+    updateTransport();
+    setStatus(`${factory.title}: ${factory.description}`);
+  }
+
+  function setStyleParam(key: string, value: unknown): void {
+    const nextParams = { ...settings().styleParams, [key]: value };
+    settingsRef.current = { ...settingsRef.current, styleParams: nextParams };
+    emitStyleChange();
+    if (runState !== 'playing') {
+      resetRun();
+      drawFrame();
+    }
+  }
+
+  function setSeed(seed: number): void {
+    const next = seed >>> 0 || 1;
+    settingsRef.current = { ...settingsRef.current, seed: next };
+    emitStyleChange();
+    if (runState !== 'playing') {
+      resetRun();
+      drawFrame();
+    }
   }
 
   function notifySettingsChanged(): void {
@@ -463,20 +406,30 @@ export function createBounceEngine(
     music.setEnabled(s.music);
     music.sync(runState, exporting);
 
-    if (!s.shrinking || runState !== 'playing') {
-      circle.radius = s.circleSize;
+    if (runState !== 'playing') {
+      resetRun();
+      drawFrame();
     }
   }
 
-  // Init
+  // Init from URL + settings
   canvas.width = STAGE_WIDTH;
   canvas.height = STAGE_HEIGHT;
-  callbacks.onSongsChange(songs, currentSong.id);
-  resetRun();
-  updateTransport();
-  setStatus('Pick a tune (or upload a MIDI file), then press Play. Background groove starts after your first tap.');
 
   const query = new URLSearchParams(location.search);
+  const styleParam = query.get('style');
+  const seedParam = query.get('seed');
+  let seed = settings().seed;
+  if (seedParam && Number.isFinite(Number(seedParam))) {
+    seed = Number(seedParam) >>> 0 || 1;
+  }
+  const initialStyleId =
+    styleParam && styleRegistry.list().some((s) => s.id === styleParam)
+      ? styleParam
+      : settings().styleId && styleRegistry.list().some((s) => s.id === settings().styleId)
+        ? settings().styleId
+        : styleRegistry.defaultId();
+
   const themeParam = query.get('theme');
   if (themeParam && themeParam in THEMES) {
     settingsRef.current = { ...settingsRef.current, theme: themeParam };
@@ -484,6 +437,23 @@ export function createBounceEngine(
   if (query.get('shrink') === '1') {
     settingsRef.current = { ...settingsRef.current, shrinking: true };
   }
+
+  currentFactory = styleRegistry.get(initialStyleId);
+  scene = currentFactory.create();
+  settingsRef.current = {
+    ...settingsRef.current,
+    styleId: currentFactory.id,
+    styleParams: defaultStyleParams(currentFactory),
+    seed,
+  };
+
+  callbacks.onSongsChange(songs, currentSong.id);
+  emitStyleChange();
+  resetRun();
+  updateTransport();
+  setStatus(
+    'Pick a style and tune (or upload a MIDI file), then press Play. Background groove starts after your first tap.',
+  );
 
   raf = requestAnimationFrame(frame);
   if (query.get('play') === '1') startPlaying();
@@ -544,6 +514,9 @@ export function createBounceEngine(
         );
       }
     },
+    setStyle,
+    setStyleParam,
+    setSeed,
     unlockMusic,
     notifySettingsChanged,
     dispose: () => {
@@ -560,10 +533,11 @@ export function createBounceEngine(
     getSnapshot: () => ({
       runState,
       exporting,
-      played: sequencer.played,
-      total: sequencer.total,
-      ball: { ...ball },
-      circle: { ...circle },
+      style: currentFactory.id,
+      seed: settings().seed,
+      simTime,
+      progress: scene.progress?.() ?? null,
+      finished: scene.isFinished(),
       canvas: { width: canvas.width, height: canvas.height },
       mimeType: pickMimeType(),
     }),
@@ -576,6 +550,7 @@ export function createBounceEngine(
       resetRun();
       startPlaying();
     },
+    setStyle: (id: string, nextSeed?: number) => setStyle(id, nextSeed),
   };
 
   return api;
