@@ -81,7 +81,8 @@ export default function GradientText({
     const root = rootRef.current;
     if (!root) return undefined;
 
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    const reduceRef = { current: mq?.matches ?? false };
     const state = { time: 0, inside: false, visible: true, x: 0.5, y: 0.5, px: 0.5, py: 0.5, vx: 0, vy: 0, pull: 0 };
     let raf = 0;
     let last = 0;
@@ -134,7 +135,7 @@ export default function GradientText({
       const s = settingsRef.current!;
       const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
       last = now;
-      const paused = reduce || (s.pauseOnHover && state.inside);
+      const paused = reduceRef.current || (s.pauseOnHover && state.inside);
       if (!paused) state.time += dt;
       const target = s.followPointer && state.inside ? 1 : 0;
       state.pull += (target - state.pull) * (1 - Math.exp(-dt * 6));
@@ -154,6 +155,11 @@ export default function GradientText({
       last = performance.now();
       raf = requestAnimationFrame(tick);
     };
+    const onMotionChange = () => {
+      reduceRef.current = mq?.matches ?? false;
+      wake();
+    };
+    mq?.addEventListener('change', onMotionChange);
     wakeRef.current = () => {
       paint();
       wake();
@@ -196,6 +202,7 @@ export default function GradientText({
     return () => {
       alive = false;
       cancelAnimationFrame(raf);
+      mq?.removeEventListener('change', onMotionChange);
       observer.disconnect();
       root.removeEventListener('pointerenter', onEnter);
       root.removeEventListener('pointermove', onMove);

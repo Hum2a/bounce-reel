@@ -265,8 +265,8 @@ const BlurText = ({
   const exitSnapshot = animationFrom ?? fx.exit;
   const restSnapshot = toSnapshots[toSnapshots.length - 1];
   const animateKeyframes = useMemo(
-    () => buildKeyframes(fromSnapshot, custom ? toSnapshots : [restSnapshot]),
-    [fromSnapshot, toSnapshots, restSnapshot, custom]
+    () => buildKeyframes(fromSnapshot, toSnapshots),
+    [fromSnapshot, toSnapshots]
   );
 
   const stepCount = toSnapshots.length + 1;
@@ -319,7 +319,7 @@ const BlurText = ({
     if (!element) return undefined;
     const observer = new IntersectionObserver(
       ([entry]) => {
-        if (entry.isIntersecting) {
+        if (entry.isIntersecting && entry.intersectionRatio >= threshold) {
           setPhase(current => (current === 'from' ? 'in' : current));
           observer.disconnect();
         }
@@ -423,14 +423,28 @@ const BlurText = ({
     };
   };
 
+  const clickable = trigger === 'click';
+
   return (
     <MotionConfig reducedMotion="user">
       <p
         ref={ref}
         className={className}
-        style={{ display: 'flex', flexWrap: 'wrap', color, cursor: trigger === 'click' ? 'pointer' : undefined }}
+        style={{ display: 'flex', flexWrap: 'wrap', color, cursor: clickable ? 'pointer' : undefined }}
+        role={clickable ? 'button' : undefined}
+        tabIndex={clickable ? 0 : undefined}
         onPointerEnter={trigger === 'hover' ? handleEnter : undefined}
-        onClick={trigger === 'click' ? replay : undefined}
+        onClick={clickable ? replay : undefined}
+        onKeyDown={
+          clickable
+            ? (event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  replay();
+                }
+              }
+            : undefined
+        }
       >
         <span style={SR_ONLY}>{text}</span>
         {groups.map((indices, w) => (

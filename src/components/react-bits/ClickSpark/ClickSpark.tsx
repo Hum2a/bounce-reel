@@ -185,7 +185,12 @@ const ClickSpark = forwardRef<ClickSparkHandle, ClickSparkProps>(
       const layer = layerRef.current;
       if (!root || !layer) return;
 
-      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+      const reduceRef = { current: mq.matches };
+      const onMotionChange = () => {
+        reduceRef.current = mq.matches;
+      };
+      mq.addEventListener('change', onMotionChange);
       const bursts: Burst[] = [];
       let raf = 0;
       let lastPress = { time: -1e9, x: 0, y: 0 };
@@ -199,6 +204,7 @@ const ClickSpark = forwardRef<ClickSparkHandle, ClickSparkProps>(
 
       const drawSpark = (ctx: CanvasRenderingContext2D, burst: Burst, spark: Spark, elapsed: number) => {
         const s = burst.settings;
+        const reduced = reduceRef.current;
         const life = reduced ? REDUCED_MS : s.duration * spark.life;
         const p = elapsed / life;
         if (p >= 1) return false;
@@ -300,6 +306,7 @@ const ClickSpark = forwardRef<ClickSparkHandle, ClickSparkProps>(
 
       const drawRing = (ctx: CanvasRenderingContext2D, burst: Burst, elapsed: number) => {
         const s = burst.settings;
+        const reduced = reduceRef.current;
         const life = reduced ? REDUCED_MS : s.duration * 0.8;
         const p = elapsed / life;
         if (p >= 1) return false;
@@ -448,6 +455,7 @@ const ClickSpark = forwardRef<ClickSparkHandle, ClickSparkProps>(
 
       return () => {
         cancelAnimationFrame(raf);
+        mq.removeEventListener('change', onMotionChange);
         root.removeEventListener('pointerdown', onPointerDown);
         root.removeEventListener('click', onClick);
         for (const burst of [...bursts]) remove(burst);

@@ -108,13 +108,16 @@ const attach = () => {
     field.pointer = null;
     arbitrate();
   };
+  const onResize = () => arbitrate();
   window.addEventListener('pointermove', onPointerMove, { passive: true });
   window.addEventListener('scroll', arbitrate, { passive: true, capture: true });
+  window.addEventListener('resize', onResize, { passive: true });
   document.documentElement.addEventListener('pointerleave', onLeave);
   window.addEventListener('blur', onLeave);
   return () => {
     window.removeEventListener('pointermove', onPointerMove);
     window.removeEventListener('scroll', arbitrate, { capture: true });
+    window.removeEventListener('resize', onResize);
     document.documentElement.removeEventListener('pointerleave', onLeave);
     window.removeEventListener('blur', onLeave);
   };
@@ -134,6 +137,7 @@ const Magnet = ({
   onActiveChange,
   wrapperClassName = '',
   innerClassName = '',
+  className,
   style,
   ...props
 }: MagnetProps) => {
@@ -162,7 +166,7 @@ const Magnet = ({
     const inner = innerRef.current;
     if (!wrapper || !inner) return undefined;
 
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
     const current: Motion = { x: 0, y: 0, tiltX: 0, tiltY: 0, scale: 1 };
     const velocity: Motion = { x: 0, y: 0, tiltX: 0, tiltY: 0, scale: 0 };
     let active = false;
@@ -185,7 +189,7 @@ const Magnet = ({
     const measure = () => {
       const s = settingsRef.current;
       const target: Motion = { x: 0, y: 0, tiltX: 0, tiltY: 0, scale: 1 };
-      if (s.disabled || reduce || !field.pointer) return { target, engaged: false };
+      if (s.disabled || entry.reduce || !field.pointer) return { target, engaged: false };
       if (s.exclusive && field.owner !== entry) return { target, engaged: false };
       const rect = wrapper.getBoundingClientRect();
       const { dx, dy, outside } = reach(rect, field.pointer);
@@ -248,7 +252,19 @@ const Magnet = ({
       if (!raf) raf = requestAnimationFrame(frame);
     }
 
-    const entry: Entry = { wrapper, settings: settingsRef, reduce, wake, active: false };
+    const entry: Entry = {
+      wrapper,
+      settings: settingsRef,
+      reduce: mq?.matches ?? false,
+      wake,
+      active: false,
+    };
+    const onMotionChange = () => {
+      entry.reduce = mq?.matches ?? false;
+      arbitrate();
+      wake();
+    };
+    mq?.addEventListener('change', onMotionChange);
     registry.add(entry);
     if (!detach) detach = attach();
     wakeRef.current = () => {
@@ -259,8 +275,12 @@ const Magnet = ({
     return () => {
       cancelAnimationFrame(raf);
       wakeRef.current = null;
+      mq?.removeEventListener('change', onMotionChange);
       registry.delete(entry);
-      if (field.owner === entry) field.owner = null;
+      if (field.owner === entry) {
+        field.owner = null;
+        arbitrate();
+      }
       if (!registry.size && detach) {
         detach();
         detach = null;
@@ -272,10 +292,12 @@ const Magnet = ({
     wakeRef.current?.();
   });
 
+  const mergedWrapperClass = [wrapperClassName, className].filter(Boolean).join(' ');
+
   return (
     <div
       ref={wrapperRef}
-      className={wrapperClassName}
+      className={mergedWrapperClass}
       style={{ position: 'relative', display: 'inline-block', ...style }}
       {...props}
     >

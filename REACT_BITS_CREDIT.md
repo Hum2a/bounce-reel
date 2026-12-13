@@ -19,5 +19,5 @@ React Bits is licensed **MIT + Commons Clause**: free for personal and
 commercial use in an application, website, or product. Do not sell,
 sublicense, or redistribute the components themselves.
 
-Copyright (c) David Haz. See the upstream
-[LICENSE.md](https://github.com/DavidHDev/react-bits/blob/main/LICENSE.md).
+The full permission notice is included locally in
+[`REACT_BITS_LICENSE.md`](./REACT_BITS_LICENSE.md).

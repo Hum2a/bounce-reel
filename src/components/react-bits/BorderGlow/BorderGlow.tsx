@@ -38,13 +38,16 @@ const GRADIENT_POSITIONS = ['80% 55%', '69% 34%', '8% 6%', '41% 38%', '86% 85%',
 const GRADIENT_KEYS = ['--gradient-one', '--gradient-two', '--gradient-three', '--gradient-four', '--gradient-five', '--gradient-six', '--gradient-seven'];
 const COLOR_MAP = [0, 1, 2, 0, 1, 2, 1];
 
+const FALLBACK_COLORS = ['#c299ff', '#ff99c8', '#99ffd6'];
+
 function buildGradientVars(colors: string[]): Record<string, string> {
+  const palette = colors.length > 0 ? colors : FALLBACK_COLORS;
   const vars: Record<string, string> = {};
   for (let i = 0; i < 7; i++) {
-    const c = colors[Math.min(COLOR_MAP[i], colors.length - 1)];
+    const c = palette[Math.min(COLOR_MAP[i], palette.length - 1)];
     vars[GRADIENT_KEYS[i]] = `radial-gradient(at ${GRADIENT_POSITIONS[i]}, ${c} 0px, transparent 50%)`;
   }
-  vars['--gradient-base'] = `linear-gradient(${colors[0]} 0 100%)`;
+  vars['--gradient-base'] = `linear-gradient(${palette[0]} 0 100%)`;
   return vars;
 }
 
