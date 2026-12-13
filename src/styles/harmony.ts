@@ -20,7 +20,6 @@ import {
   drawTrail,
   fillBackground,
   hexWithAlpha,
-  hsl,
   velocityFromImpactSpeed,
   type Ripple,
 } from './draw';
@@ -117,6 +116,22 @@ function bool(params: Record<string, unknown>, key: string, fallback: boolean): 
 function str(params: Record<string, unknown>, key: string, fallback: string): string {
   const v = params[key];
   return typeof v === 'string' ? v : fallback;
+}
+
+/** Convert HSL to `#rrggbb` for draw helpers that only parse hex. */
+function hslToHex(h: number, s: number, l: number): string {
+  const hue = ((h % 360) + 360) % 360;
+  const sat = Math.min(100, Math.max(0, s)) / 100;
+  const lit = Math.min(100, Math.max(0, l)) / 100;
+  const a = sat * Math.min(lit, 1 - lit);
+  const f = (n: number) => {
+    const k = (n + hue / 30) % 12;
+    const color = lit - a * Math.max(Math.min(k - 3, 9 - k, 1), -1);
+    return Math.round(255 * color)
+      .toString(16)
+      .padStart(2, '0');
+  };
+  return `#${f(0)}${f(8)}${f(4)}`;
 }
 
 function polygonVertices(
@@ -250,8 +265,9 @@ class HarmonyScene implements StyleScene {
     this.accentCooldown = 0;
   }
 
+  /** Hex so drawTrail/drawBall (hex-only parsers) stay colourful. */
   private colourFor(hue: number): string {
-    return hsl(hue, 78, 58);
+    return hslToHex(hue, 78, 58);
   }
 
   private sides(): number {

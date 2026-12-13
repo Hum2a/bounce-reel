@@ -267,8 +267,9 @@ class MergeScene implements StyleScene {
 
           const rvx = a.vx - b.vx;
           const rvy = a.vy - b.vy;
+          // n points a→b; approaching balls have vn > 0.
           const vn = rvx * nx + rvy * ny;
-          if (vn < 0) {
+          if (vn > 0) {
             const impulse = ((1 + restitution) * vn) / (1 / ma + 1 / mb);
             a.vx -= (impulse / ma) * nx;
             a.vy -= (impulse / ma) * ny;

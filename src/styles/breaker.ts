@@ -229,7 +229,10 @@ class BreakerScene implements StyleScene {
     this.wallHp = Math.round(num(opts.params, 'wallHp', 5));
     const mode = str(opts.params, 'damageMode', 'speed');
     this.damageMode = mode === 'fixed' ? 'fixed' : 'speed';
-    this.segmentCount = Math.round(num(opts.params, 'segmentCount', 10));
+    this.segmentCount = Math.max(
+      6,
+      Math.min(16, Math.round(num(opts.params, 'segmentCount', 10))),
+    );
     const nested = Math.round(num(opts.params, 'nestedWalls', 1));
     const mat = str(opts.params, 'material', 'glass');
     this.material =

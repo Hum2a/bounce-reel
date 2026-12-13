@@ -468,12 +468,22 @@ describe('harmony style', () => {
   });
 });
 
+function eventFingerprint(events: ReturnType<StyleScene['step']>) {
+  return events.map((e) => ({
+    midi: e.midi,
+    voice: e.voice ?? 0,
+    x: e.x,
+    y: e.y,
+    velocity: e.velocity,
+  }));
+}
+
 describe('plinko style', () => {
   it('is deterministic from a seed', () => {
     const a = resetScene(plinkoStyle, 41, { rows: 7, noteMode: 'melody' });
     const b = resetScene(plinkoStyle, 41, { rows: 7, noteMode: 'melody' });
-    expect(runSteps(a, 240 * 8).map((e) => e.midi)).toEqual(
-      runSteps(b, 240 * 8).map((e) => e.midi),
+    expect(eventFingerprint(runSteps(a, 240 * 8))).toEqual(
+      eventFingerprint(runSteps(b, 240 * 8)),
     );
   });
 
@@ -511,8 +521,8 @@ describe('breaker style', () => {
   it('is deterministic from a seed', () => {
     const a = resetScene(breakerStyle, 17, { wallHp: 3, segmentCount: 8 });
     const b = resetScene(breakerStyle, 17, { wallHp: 3, segmentCount: 8 });
-    expect(runSteps(a, 240 * 8).map((e) => e.midi)).toEqual(
-      runSteps(b, 240 * 8).map((e) => e.midi),
+    expect(eventFingerprint(runSteps(a, 240 * 8))).toEqual(
+      eventFingerprint(runSteps(b, 240 * 8)),
     );
   });
 
@@ -548,8 +558,8 @@ describe('race style', () => {
   it('is deterministic from a seed', () => {
     const a = resetScene(raceStyle, 22, { variant: 'pegs', racerCount: 2 });
     const b = resetScene(raceStyle, 22, { variant: 'pegs', racerCount: 2 });
-    expect(runSteps(a, 240 * 8).map((e) => e.midi)).toEqual(
-      runSteps(b, 240 * 8).map((e) => e.midi),
+    expect(eventFingerprint(runSteps(a, 240 * 8))).toEqual(
+      eventFingerprint(runSteps(b, 240 * 8)),
     );
   });
 
@@ -589,8 +599,8 @@ describe('marble-run style', () => {
       courseLength: 2,
       noteSource: 'all',
     });
-    expect(runSteps(a, 240 * 6).map((e) => e.midi)).toEqual(
-      runSteps(b, 240 * 6).map((e) => e.midi),
+    expect(eventFingerprint(runSteps(a, 240 * 6))).toEqual(
+      eventFingerprint(runSteps(b, 240 * 6)),
     );
   });
 
@@ -623,8 +633,8 @@ describe('merge style', () => {
   it('is deterministic from a seed', () => {
     const a = resetScene(mergeStyle, 19, { dropInterval: 0.5, tierCount: 5 });
     const b = resetScene(mergeStyle, 19, { dropInterval: 0.5, tierCount: 5 });
-    expect(runSteps(a, 240 * 10).map((e) => [e.midi, e.voice])).toEqual(
-      runSteps(b, 240 * 10).map((e) => [e.midi, e.voice]),
+    expect(eventFingerprint(runSteps(a, 240 * 10))).toEqual(
+      eventFingerprint(runSteps(b, 240 * 10)),
     );
   });
 

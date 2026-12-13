@@ -382,12 +382,14 @@ class RaceScene implements StyleScene {
       const right = this.lane.right - racer.ball.radius;
       if (racer.ball.x < left) {
         racer.ball.x = left;
-        racer.ball.vx = Math.abs(racer.ball.vx) * shared.bounciness;
-        this.emitImpact(events, racer, racer.ball.x, racer.ball.y, Math.abs(racer.ball.vx));
+        const impactSpeed = Math.abs(racer.ball.vx);
+        racer.ball.vx = impactSpeed * shared.bounciness;
+        this.emitImpact(events, racer, racer.ball.x, racer.ball.y, impactSpeed);
       } else if (racer.ball.x > right) {
         racer.ball.x = right;
-        racer.ball.vx = -Math.abs(racer.ball.vx) * shared.bounciness;
-        this.emitImpact(events, racer, racer.ball.x, racer.ball.y, Math.abs(racer.ball.vx));
+        const impactSpeed = Math.abs(racer.ball.vx);
+        racer.ball.vx = -impactSpeed * shared.bounciness;
+        this.emitImpact(events, racer, racer.ball.x, racer.ball.y, impactSpeed);
       }
 
       // Top bounce (soft).
@@ -509,9 +511,11 @@ class RaceScene implements StyleScene {
               racer.ball.vx = (racer.ball.vx / current) * clamped;
               racer.ball.vy = (racer.ball.vy / current) * clamped;
             }
-            const impactX = racer.cx + nx * ring.radius;
-            const impactY = racer.cy + ny * ring.radius;
-            this.emitImpact(events, racer, impactX, impactY, vn);
+            if (vn > 30) {
+              const impactX = racer.cx + nx * ring.radius;
+              const impactY = racer.cy + ny * ring.radius;
+              this.emitImpact(events, racer, impactX, impactY, vn);
+            }
           }
         }
       }

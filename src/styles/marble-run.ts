@@ -207,8 +207,9 @@ function collideMarbleMarble(a: Marble, b: Marble, restitution: number): void {
 
   const rvx = a.vx - b.vx;
   const rvy = a.vy - b.vy;
+  // n points a→b; approaching balls have positive relative normal velocity.
   const vn = rvx * nx + rvy * ny;
-  if (vn >= 0) return;
+  if (vn <= 0) return;
   const impulse = ((1 + restitution) * vn) / 2;
   a.vx -= impulse * nx;
   a.vy -= impulse * ny;
@@ -384,6 +385,11 @@ class MarbleRunScene implements StyleScene {
   }
 
   private leaderIndex(): number {
+    // Keep the camera on the winner once decided (including finish tail).
+    if (this.winnerId !== null) {
+      const idx = this.marbles.findIndex((m) => m.id === this.winnerId);
+      if (idx >= 0) return idx;
+    }
     let best = 0;
     let bestY = -Infinity;
     for (let i = 0; i < this.marbles.length; i++) {
@@ -394,15 +400,7 @@ class MarbleRunScene implements StyleScene {
         best = i;
       }
     }
-    // If all finished, return winner or 0.
-    if (bestY === -Infinity) {
-      if (this.winnerId !== null) {
-        const idx = this.marbles.findIndex((m) => m.id === this.winnerId);
-        return idx >= 0 ? idx : 0;
-      }
-      return 0;
-    }
-    return best;
+    return bestY === -Infinity ? 0 : best;
   }
 
   private packFocusY(): number {
@@ -420,7 +418,8 @@ class MarbleRunScene implements StyleScene {
         : this.marbles[this.leaderIndex()]?.y ?? 0;
     // Leader ~40% down the viewport.
     const desired = focusY - STAGE_HEIGHT * 0.4;
-    const maxCam = Math.max(0, this.worldHeight - STAGE_HEIGHT);
+    // Keep finish line / podium inside the visible course area.
+    const maxCam = Math.max(0, this.finishY - STAGE_HEIGHT * 0.4);
     this.cameraY = Math.max(0, Math.min(maxCam, desired));
   }
 
@@ -625,7 +624,7 @@ class MarbleRunScene implements StyleScene {
         for (let j = i + 1; j < this.marbles.length; j++) {
           const a = this.marbles[i];
           const b = this.marbles[j];
-          if (a.finished && b.finished) continue;
+          if (a.finished || b.finished) continue;
           collideMarbleMarble(a, b, restitution * 0.9);
         }
       }

@@ -177,7 +177,7 @@ class PlinkoScene implements StyleScene {
     this.rng = createRng(opts.seed);
 
     this.rows = Math.max(5, Math.min(12, Math.round(num(opts.params, 'rows', 8))));
-    this.pegSpacing = num(opts.params, 'pegSpacing', 48);
+    this.pegSpacing = Math.max(36, Math.min(70, num(opts.params, 'pegSpacing', 48)));
     this.ballsPerDrop = Math.max(
       1,
       Math.min(3, Math.round(num(opts.params, 'ballsPerDrop', 1))),
@@ -287,6 +287,9 @@ class PlinkoScene implements StyleScene {
 
   private midiForPeg(peg: Peg): number | null {
     if (this.noteMode === 'scale') {
+      // Still consume a song slot so scale mode finishes with the melody length.
+      const consumed = this.sequencer.next();
+      if (consumed === null) return null;
       const degree = PENTATONIC[peg.col % PENTATONIC.length];
       const octave = Math.floor(peg.col / PENTATONIC.length) % 2;
       return this.scaleRoot + degree + octave * 12;
@@ -296,7 +299,7 @@ class PlinkoScene implements StyleScene {
 
   private bassForLanding(binIndex: number): number {
     if (this.noteMode === 'scale') {
-      return this.scaleRoot - 12 + (binIndex % PENTATONIC.length);
+      return this.scaleRoot - 12 + PENTATONIC[binIndex % PENTATONIC.length];
     }
     const peek = this.sequencer.peek() ?? this.lastMidi ?? this.scaleRoot;
     return peek - 12;
@@ -471,7 +474,7 @@ class PlinkoScene implements StyleScene {
           }
         }
 
-        if (ball.y + ball.radius >= STAGE_HEIGHT - 24) {
+        if (ball.y + ball.radius >= STAGE_HEIGHT - 72) {
           const binIndex = this.landBall(ball);
           const bass = this.bassForLanding(binIndex);
           this.lastNote = midiToName(bass);
