@@ -58,7 +58,7 @@ npm run deploy
   chord, so one bounce = one note. Bounces drive timing, not the MIDI
   clock.
 - **Sound**: WebAudio synthesized piano-ish tone (harmonics + decay
-  envelope, no audio files or samples). Impact speed drives velocity.
+  envelope, no samples). Impact speed drives velocity.
   Volume + mute controls. An original procedural acid-jazz / funk
   **background groove** (drums, bass, Rhodes, brass) plays while idle,
   paused, or finished; it fades out during play and is kept out of
@@ -77,6 +77,22 @@ npm run deploy
   via [Mediabunny](https://mediabunny.dev/). Prefers **H.264 + AAC → MP4**;
   falls back to **VP9 + Opus → WebM** when AAC is unavailable. Usually
   faster than real time. Background music stays out.
+
+## Music library
+
+`public/music/` holds a 37-track Persona 5 reference collection (130.8 MB,
+M4A/AAC) for reel source material, plus `manifest.json` (title, album,
+track, path, encoded URL, bytes, duration) and `playlist.m3u`.
+
+Vite copies `public/` verbatim, so the files are served at `/music/…` in
+dev and in `dist/`, but **the engine never loads them**: songs are still
+note sequences (`src/notes.ts`) and sound is synthesized (`src/audio.ts`),
+and exports remain bounce-melody only. See `public/music/README.md` for
+the layout and provenance.
+
+These are copyrighted Atlus / SEGA recordings, not original Bounce Reel
+audio. They are committed at the owner's request for personal use; do not
+redistribute them commercially or assume they are licence-free.
 
 ## Headless / automation export
 

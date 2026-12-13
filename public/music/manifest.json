@@ -1,0 +1,381 @@
+{
+  "generated": "2026-12-13T13:58:03.323Z",
+  "collection": "Persona 5 - Fan Favourites",
+  "note": "Local audio library for bounce-reel. Files are M4A (AAC) and are not loaded by the bounce engine; songs remain note sequences.",
+  "licensing": "Fan-curated compilation of copyrighted Persona 5 recordings (Atlus / SEGA). Do not redistribute commercially; keep usage personal.",
+  "trackCount": 37,
+  "totalBytes": 137184503,
+  "totalDurationSec": 8474.1,
+  "tracks": [
+    {
+      "id": "p5r-p5s-01",
+      "title": "Take Over",
+      "album": "P5R & P5S",
+      "track": 1,
+      "file": "music/P5R & P5S/01 - Take Over.m4a",
+      "src": "/music/P5R%20%26%20P5S/01%20-%20Take%20Over.m4a",
+      "bytes": 3071944,
+      "durationSec": 189.6
+    },
+    {
+      "id": "p5r-p5s-02",
+      "title": "Colors Flying High",
+      "album": "P5R & P5S",
+      "track": 2,
+      "file": "music/P5R & P5S/02 - Colors Flying High.m4a",
+      "src": "/music/P5R%20%26%20P5S/02%20-%20Colors%20Flying%20High.m4a",
+      "bytes": 3916542,
+      "durationSec": 241.9
+    },
+    {
+      "id": "p5r-p5s-03",
+      "title": "Throw Away Your Mask",
+      "album": "P5R & P5S",
+      "track": 3,
+      "file": "music/P5R & P5S/03 - Throw Away Your Mask.m4a",
+      "src": "/music/P5R%20%26%20P5S/03%20-%20Throw%20Away%20Your%20Mask.m4a",
+      "bytes": 3925987,
+      "durationSec": 242.4
+    },
+    {
+      "id": "p5r-p5s-04",
+      "title": "Ideal and the Real",
+      "album": "P5R & P5S",
+      "track": 4,
+      "file": "music/P5R & P5S/04 - Ideal and the Real.m4a",
+      "src": "/music/P5R%20%26%20P5S/04%20-%20Ideal%20and%20the%20Real.m4a",
+      "bytes": 5866316,
+      "durationSec": 362.3
+    },
+    {
+      "id": "p5r-p5s-05",
+      "title": "I believe",
+      "album": "P5R & P5S",
+      "track": 5,
+      "file": "music/P5R & P5S/05 - I believe.m4a",
+      "src": "/music/P5R%20%26%20P5S/05%20-%20I%20believe.m4a",
+      "bytes": 4387577,
+      "durationSec": 271
+    },
+    {
+      "id": "p5r-p5s-06",
+      "title": "Gentle Madman",
+      "album": "P5R & P5S",
+      "track": 6,
+      "file": "music/P5R & P5S/06 - Gentle Madman.m4a",
+      "src": "/music/P5R%20%26%20P5S/06%20-%20Gentle%20Madman.m4a",
+      "bytes": 2981842,
+      "durationSec": 184.1
+    },
+    {
+      "id": "p5r-p5s-07",
+      "title": "No More What Ifs",
+      "album": "P5R & P5S",
+      "track": 7,
+      "file": "music/P5R & P5S/07 - No More What Ifs.m4a",
+      "src": "/music/P5R%20%26%20P5S/07%20-%20No%20More%20What%20Ifs.m4a",
+      "bytes": 3896883,
+      "durationSec": 240.7
+    },
+    {
+      "id": "p5r-p5s-08",
+      "title": "You Are Stronger",
+      "album": "P5R & P5S",
+      "track": 8,
+      "file": "music/P5R & P5S/08 - You Are Stronger.m4a",
+      "src": "/music/P5R%20%26%20P5S/08%20-%20You%20Are%20Stronger.m4a",
+      "bytes": 4086557,
+      "durationSec": 252.4
+    },
+    {
+      "id": "p5r-p5s-09",
+      "title": "Daredevil",
+      "album": "P5R & P5S",
+      "track": 9,
+      "file": "music/P5R & P5S/09 - Daredevil.m4a",
+      "src": "/music/P5R%20%26%20P5S/09%20-%20Daredevil.m4a",
+      "bytes": 4787944,
+      "durationSec": 295.7
+    },
+    {
+      "id": "p5r-p5s-10",
+      "title": "Counter Strike",
+      "album": "P5R & P5S",
+      "track": 10,
+      "file": "music/P5R & P5S/10 - Counter Strike.m4a",
+      "src": "/music/P5R%20%26%20P5S/10%20-%20Counter%20Strike.m4a",
+      "bytes": 5002666,
+      "durationSec": 308.9
+    },
+    {
+      "id": "p5r-p5s-11",
+      "title": "Rivers In the Desert -Scramble-",
+      "album": "P5R & P5S",
+      "track": 11,
+      "file": "music/P5R & P5S/11 - Rivers In the Desert -Scramble-.m4a",
+      "src": "/music/P5R%20%26%20P5S/11%20-%20Rivers%20In%20the%20Desert%20-Scramble-.m4a",
+      "bytes": 5114538,
+      "durationSec": 315.9
+    },
+    {
+      "id": "p5r-p5s-12",
+      "title": "Last Surprise -Scramble-",
+      "album": "P5R & P5S",
+      "track": 12,
+      "file": "music/P5R & P5S/12 - Last Surprise -Scramble-.m4a",
+      "src": "/music/P5R%20%26%20P5S/12%20-%20Last%20Surprise%20-Scramble-.m4a",
+      "bytes": 4006564,
+      "durationSec": 247.4
+    },
+    {
+      "id": "p5r-p5s-13",
+      "title": "Our Light",
+      "album": "P5R & P5S",
+      "track": 13,
+      "file": "music/P5R & P5S/13 - Our Light.m4a",
+      "src": "/music/P5R%20%26%20P5S/13%20-%20Our%20Light.m4a",
+      "bytes": 7040565,
+      "durationSec": 434.9
+    },
+    {
+      "id": "p5-ost-01",
+      "title": "Wake Up, Get Up, Get Out There",
+      "album": "Persona 5 OST",
+      "track": 1,
+      "file": "music/01 - P5 OST 01 Wake Up, Get Up, Get Out There.m4a",
+      "src": "/music/01%20-%20P5%20OST%2001%20Wake%20Up%2C%20Get%20Up%2C%20Get%20Out%20There.m4a",
+      "bytes": 4516902,
+      "durationSec": 279.1
+    },
+    {
+      "id": "p5-ost-04",
+      "title": "Life Will Change",
+      "album": "Persona 5 OST",
+      "track": 4,
+      "file": "music/04 - P5 OST 04 Life Will Change.m4a",
+      "src": "/music/04%20-%20P5%20OST%2004%20Life%20Will%20Change.m4a",
+      "bytes": 4258144,
+      "durationSec": 263.1
+    },
+    {
+      "id": "p5-ost-08",
+      "title": "The Poem of Everyone’s Souls",
+      "album": "Persona 5 OST",
+      "track": 8,
+      "file": "music/08 - P5 OST 08 The Poem of Everyone’s Souls.m4a",
+      "src": "/music/08%20-%20P5%20OST%2008%20The%20Poem%20of%20Everyone%E2%80%99s%20Souls.m4a",
+      "bytes": 5504203,
+      "durationSec": 340.1
+    },
+    {
+      "id": "p5-ost-14",
+      "title": "Will Power",
+      "album": "Persona 5 OST",
+      "track": 14,
+      "file": "music/14 - P5 OST 14 Will Power.m4a",
+      "src": "/music/14%20-%20P5%20OST%2014%20Will%20Power.m4a",
+      "bytes": 2704497,
+      "durationSec": 167.1
+    },
+    {
+      "id": "p5-ost-17",
+      "title": "Last Surprise",
+      "album": "Persona 5 OST",
+      "track": 17,
+      "file": "music/17 - P5 OST 17 Last Surprise.m4a",
+      "src": "/music/17%20-%20P5%20OST%2017%20Last%20Surprise.m4a",
+      "bytes": 3837124,
+      "durationSec": 237.1
+    },
+    {
+      "id": "p5-ost-21",
+      "title": "Confession,Secret",
+      "album": "Persona 5 OST",
+      "track": 21,
+      "file": "music/21 - P5 OST 21 Confession,Secret.m4a",
+      "src": "/music/21%20-%20P5%20OST%2021%20Confession%2CSecret.m4a",
+      "bytes": 2477943,
+      "durationSec": 153.1
+    },
+    {
+      "id": "p5-ost-23",
+      "title": "Layer Cake",
+      "album": "Persona 5 OST",
+      "track": 23,
+      "file": "music/23 - P5 OST 23 Layer Cake.m4a",
+      "src": "/music/23%20-%20P5%20OST%2023%20Layer%20Cake.m4a",
+      "bytes": 2412953,
+      "durationSec": 149
+    },
+    {
+      "id": "p5-ost-26",
+      "title": "Blooming Villain",
+      "album": "Persona 5 OST",
+      "track": 26,
+      "file": "music/26 - P5 OST 26 Blooming Villain.m4a",
+      "src": "/music/26%20-%20P5%20OST%2026%20Blooming%20Villain.m4a",
+      "bytes": 4031383,
+      "durationSec": 249.1
+    },
+    {
+      "id": "p5-ost-29",
+      "title": "Beneath the Mask",
+      "album": "Persona 5 OST",
+      "track": 29,
+      "file": "music/29 - P5 OST 29 Beneath the Mask.m4a",
+      "src": "/music/29%20-%20P5%20OST%2029%20Beneath%20the%20Mask.m4a",
+      "bytes": 4516993,
+      "durationSec": 279.1
+    },
+    {
+      "id": "p5-ost-37",
+      "title": "Tokyo Daylight",
+      "album": "Persona 5 OST",
+      "track": 37,
+      "file": "music/37 - P5 OST 37 Tokyo Daylight.m4a",
+      "src": "/music/37%20-%20P5%20OST%2037%20Tokyo%20Daylight.m4a",
+      "bytes": 2040866,
+      "durationSec": 126.1
+    },
+    {
+      "id": "p5-ost-38",
+      "title": "Butterfly Kiss",
+      "album": "Persona 5 OST",
+      "track": 38,
+      "file": "music/38 - P5 OST 38 Butterfly Kiss.m4a",
+      "src": "/music/38%20-%20P5%20OST%2038%20Butterfly%20Kiss.m4a",
+      "bytes": 2412862,
+      "durationSec": 149
+    },
+    {
+      "id": "p5-ost-44",
+      "title": "A Woman",
+      "album": "Persona 5 OST",
+      "track": 44,
+      "file": "music/44 - P5 OST 44 A Woman.m4a",
+      "src": "/music/44%20-%20P5%20OST%2044%20A%20Woman.m4a",
+      "bytes": 2154013,
+      "durationSec": 133.1
+    },
+    {
+      "id": "p5-ost-48",
+      "title": "Beneath the Mask  Rain",
+      "album": "Persona 5 OST",
+      "track": 48,
+      "file": "music/48 - P5 OST 48 Beneath the Mask  Rain.m4a",
+      "src": "/music/48%20-%20P5%20OST%2048%20Beneath%20the%20Mask%20%20Rain.m4a",
+      "bytes": 4533165,
+      "durationSec": 280.1
+    },
+    {
+      "id": "p5-ost-52",
+      "title": "Price",
+      "album": "Persona 5 OST",
+      "track": 52,
+      "file": "music/52 - P5 OST 52 Price.m4a",
+      "src": "/music/52%20-%20P5%20OST%2052%20Price.m4a",
+      "bytes": 1798164,
+      "durationSec": 111.1
+    },
+    {
+      "id": "p5-ost-54",
+      "title": "Keeper of Lust",
+      "album": "Persona 5 OST",
+      "track": 54,
+      "file": "music/54 - P5 OST 54 Keeper of Lust.m4a",
+      "src": "/music/54%20-%20P5%20OST%2054%20Keeper%20of%20Lust.m4a",
+      "bytes": 3934499,
+      "durationSec": 243.1
+    },
+    {
+      "id": "p5-ost-55",
+      "title": "Life Goes On",
+      "album": "Persona 5 OST",
+      "track": 55,
+      "file": "music/55 - P5 OST 55 Life Goes On.m4a",
+      "src": "/music/55%20-%20P5%20OST%2055%20Life%20Goes%20On.m4a",
+      "bytes": 2477943,
+      "durationSec": 153.1
+    },
+    {
+      "id": "p5-ost-59",
+      "title": "The Days When My Mother Was There",
+      "album": "Persona 5 OST",
+      "track": 59,
+      "file": "music/59 - P5 OST 59 The Days When My Mother Was There.m4a",
+      "src": "/music/59%20-%20P5%20OST%2059%20The%20Days%20When%20My%20Mother%20Was%20There.m4a",
+      "bytes": 3902205,
+      "durationSec": 241.1
+    },
+    {
+      "id": "p5-ost-60",
+      "title": "Alleycat",
+      "album": "Persona 5 OST",
+      "track": 60,
+      "file": "music/60 - P5 OST 60 Alleycat.m4a",
+      "src": "/music/60%20-%20P5%20OST%2060%20Alleycat.m4a",
+      "bytes": 4079941,
+      "durationSec": 252.1
+    },
+    {
+      "id": "p5-ost-69",
+      "title": "Sweet",
+      "album": "Persona 5 OST",
+      "track": 69,
+      "file": "music/69 - P5 OST 69 Sweet.m4a",
+      "src": "/music/69%20-%20P5%20OST%2069%20Sweet.m4a",
+      "bytes": 2316069,
+      "durationSec": 143.1
+    },
+    {
+      "id": "p5-ost-79",
+      "title": "Break it Down",
+      "album": "Persona 5 OST",
+      "track": 79,
+      "file": "music/79 - P5 OST 79 Break it Down.m4a",
+      "src": "/music/79%20-%20P5%20OST%2079%20Break%20it%20Down.m4a",
+      "bytes": 1749697,
+      "durationSec": 108.1
+    },
+    {
+      "id": "p5-ost-85",
+      "title": "RUN,RUN,RUN!",
+      "album": "Persona 5 OST",
+      "track": 85,
+      "file": "music/85 - P5 OST 85 RUN,RUN,RUN!.m4a",
+      "src": "/music/85%20-%20P5%20OST%2085%20RUN%2CRUN%2CRUN!.m4a",
+      "bytes": 1927434,
+      "durationSec": 119
+    },
+    {
+      "id": "p5-ost-88",
+      "title": "The Whims of Fate",
+      "album": "Persona 5 OST",
+      "track": 88,
+      "file": "music/88 - P5 OST 88 The Whims of Fate.m4a",
+      "src": "/music/88%20-%20P5%20OST%2088%20The%20Whims%20of%20Fate.m4a",
+      "bytes": 3157345,
+      "durationSec": 195
+    },
+    {
+      "id": "p5-ost-92",
+      "title": "Nothingness…!",
+      "album": "Persona 5 OST",
+      "track": 92,
+      "file": "music/92 - P5 OST 92 Nothingness…!.m4a",
+      "src": "/music/92%20-%20P5%20OST%2092%20Nothingness%E2%80%A6!.m4a",
+      "bytes": 3238665,
+      "durationSec": 200.1
+    },
+    {
+      "id": "p5-ost-100",
+      "title": "Rivers In the Desert",
+      "album": "Persona 5 OST",
+      "track": 100,
+      "file": "music/100 - P5 OST 100 Rivers In the Desert.m4a",
+      "src": "/music/100%20-%20P5%20OST%20100%20Rivers%20In%20the%20Desert.m4a",
+      "bytes": 5115568,
+      "durationSec": 316
+    }
+  ]
+}
