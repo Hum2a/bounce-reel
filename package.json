@@ -1,1 +1,32 @@
-{"dependencies":{"@tonejs/midi":"^2.0.28","mediabunny":"^1.66.7","motion":"^15.0.2","react":"^19.3.1","react-dom":"^19.3.1"},"description":"Bouncing-ball melody reel maker: every wall impact plays the next note. Export 1080x1920 video.","devDependencies":{"@types/react":"^19.3.3","@types/react-dom":"^19.3.0","@vitejs/plugin-react":"^4.7.0","playwright":"^1.66.0","typescript":"^5.7.2","vite":"^6.0.7","vitest":"^2.1.8","wrangler":"^4.173.1"},"name":"bounce-reel","private":true,"scripts":{"build":"tsc --noEmit && vite build","deploy":"wrangler deploy -c wrangler.worker.toml","dev":"vite","preview":"vite preview","test":"vitest run"},"type":"module","version":"1.0.0"}
+{
+  "dependencies": {
+    "@tonejs/midi": "^2.0.28",
+    "mediabunny": "^1.66.7",
+    "motion": "^15.0.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "description": "Bouncing-ball melody reel maker: every wall impact plays the next note. Export 1080x1920 video.",
+  "devDependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^4.7.0",
+    "playwright": "^1.66.0",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.7",
+    "vitest": "^2.1.8",
+    "wrangler": "^4.173.1"
+  },
+  "name": "bounce-reel",
+  "private": true,
+  "scripts": {
+    "build": "tsc --noEmit && vite build",
+    "catalogue": "node scripts/catalogue.mjs",
+    "deploy": "wrangler deploy -c wrangler.worker.toml",
+    "dev": "vite",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "type": "module",
+  "version": "1.0.0"
+}

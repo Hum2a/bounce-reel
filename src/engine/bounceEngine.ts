@@ -3,7 +3,16 @@
  * deterministic offline export. The React shell owns chrome; this owns the stage.
  */
 import { STAGE_HEIGHT, STAGE_WIDTH } from '../physics';
-import { BUILT_IN_SONGS, midiToName, type Song } from '../notes';
+import {
+  BUILT_IN_SONGS,
+  defaultSong,
+  listSongs,
+  midiToName,
+  requireSongById,
+  type ListSongsOptions,
+  type Song,
+  type SongCatalogueEntry,
+} from '../notes';
 import { parseMidiFile } from '../midi';
 import { PianoSynth } from '../audio';
 import {
@@ -11,12 +20,13 @@ import {
   loadMusicEnabled,
   type RunState,
 } from '../music';
-import { THEMES } from '../themes';
+import { BACKGROUND_THEMES, THEMES } from '../themes';
 import {
   defaultStyleParams,
   styleRegistry,
   type SharedPhysics,
   type StyleFactory,
+  type StyleParam,
   type StyleScene,
 } from '../styles';
 import {
@@ -75,6 +85,8 @@ export interface AutomationMelody {
 export interface AutomationExportRequest {
   style?: string;
   seed?: number;
+  /** Built-in song id (e.g. 'canon', 'mountain-king'). Preferred over copying notes. */
+  song?: string;
   melody?: AutomationMelody;
   styleParams?: Record<string, unknown>;
   gravity?: number;
@@ -104,9 +116,26 @@ export interface AutomationExportResponse {
   audioCodec: string;
   styleId: string;
   seed: number;
+  songId: string;
+  songTitle: string;
+  licence: Song['licence'];
+  safeToPost: boolean;
   notes: Array<{ time: number; midi?: number; velocity: number; frameIndex: number }>;
   base64: string;
   objectUrl: string;
+}
+
+export interface StyleCatalogueEntry {
+  id: string;
+  title: string;
+  description: string;
+  params: StyleParam[];
+}
+
+export interface ThemeCatalogueEntry {
+  id: string;
+  label: string;
+  blurb: string;
 }
 
 export interface BounceEngine {
@@ -123,6 +152,9 @@ export interface BounceEngine {
   unlockMusic: () => void;
   notifySettingsChanged: () => void;
   exportVideo: (request?: AutomationExportRequest) => Promise<AutomationExportResponse>;
+  listSongs: (options?: ListSongsOptions) => SongCatalogueEntry[];
+  listStyles: () => StyleCatalogueEntry[];
+  listThemes: () => ThemeCatalogueEntry[];
   dispose: () => void;
   getSnapshot: () => unknown;
 }
@@ -158,7 +190,7 @@ export function createBounceEngine(
 ): BounceEngine {
   const ctx = canvas.getContext('2d')!;
   const songs: Song[] = [...BUILT_IN_SONGS];
-  let currentSong: Song = songs[0];
+  let currentSong: Song = defaultSong();
 
   let currentFactory: StyleFactory = styleRegistry.get(settingsRef.current.styleId);
   let scene: StyleScene = currentFactory.create();
@@ -333,14 +365,21 @@ export function createBounceEngine(
     const styleId = overrides.style ?? s.styleId;
     const exportSeed = overrides.seed ?? s.seed;
     const melody = overrides.melody;
-    const song: Song = melody
-      ? {
-          id: `export-${Date.now()}`,
-          title: melody.title.trim(),
-          composer: (melody.composer ?? '').trim(),
-          notes: melody.notes.map((n) => Math.round(Number(n))),
-        }
-      : currentSong;
+    let song: Song = currentSong;
+    if (overrides.song) {
+      song = requireSongById(overrides.song);
+      currentSong = song;
+      callbacks.onSongsChange(songs, song.id);
+    } else if (melody) {
+      song = {
+        id: `export-${Date.now()}`,
+        title: melody.title.trim(),
+        composer: (melody.composer ?? '').trim(),
+        notes: melody.notes.map((n) => Math.round(Number(n))),
+        licence: 'original',
+        safeToPost: true,
+      };
+    }
 
     const shared: SharedPhysics = {
       gravity: overrides.gravity ?? s.gravity,
@@ -446,6 +485,8 @@ export function createBounceEngine(
       composer: (melody.composer ?? '').trim(),
       group: 'Automation',
       notes: melody.notes.map((n) => Math.round(Number(n))),
+      licence: 'original',
+      safeToPost: true,
     };
     songs.push(song);
     currentSong = song;
@@ -459,12 +500,19 @@ export function createBounceEngine(
   async function exportVideo(
     request: AutomationExportRequest = {},
   ): Promise<AutomationExportResponse> {
-    if (request.melody) loadMelody(request.melody);
+    if (request.song) {
+      const song = requireSongById(request.song);
+      currentSong = song;
+      callbacks.onSongsChange(songs, song.id);
+    } else if (request.melody) {
+      loadMelody(request.melody);
+    }
     if (request.style) setStyle(request.style, request.seed);
     else if (request.seed !== undefined) setSeed(request.seed);
 
     const result = await runExport(request);
     const objectUrl = URL.createObjectURL(result.blob);
+    const exportedSong = currentSong;
     return {
       blob: result.blob,
       filename: result.filename,
@@ -477,6 +525,10 @@ export function createBounceEngine(
       audioCodec: result.audioCodec,
       styleId: result.styleId,
       seed: result.seed,
+      songId: exportedSong.id,
+      songTitle: exportedSong.title,
+      licence: exportedSong.licence,
+      safeToPost: exportedSong.safeToPost,
       notes: result.notes.map((n) => ({
         time: n.time,
         midi: n.midi,
@@ -486,6 +538,23 @@ export function createBounceEngine(
       base64: await blobToBase64(result.blob),
       objectUrl,
     };
+  }
+
+  function catalogueStyles(): StyleCatalogueEntry[] {
+    return styleRegistry.list().map((factory) => ({
+      id: factory.id,
+      title: factory.title,
+      description: factory.description,
+      params: factory.params,
+    }));
+  }
+
+  function catalogueThemes(): ThemeCatalogueEntry[] {
+    return BACKGROUND_THEMES.map((theme) => ({
+      id: theme.id,
+      label: theme.label,
+      blurb: theme.blurb,
+    }));
   }
 
   function setStyle(id: string, nextSeed?: number): void {
@@ -554,6 +623,7 @@ export function createBounceEngine(
   const query = new URLSearchParams(location.search);
   const styleParam = query.get('style');
   const seedParam = query.get('seed');
+  const songParam = query.get('song');
   let seed = settings().seed;
   if (seedParam && Number.isFinite(Number(seedParam))) {
     seed = Number(seedParam) >>> 0 || 1;
@@ -571,6 +641,14 @@ export function createBounceEngine(
   }
   if (query.get('shrink') === '1') {
     settingsRef.current = { ...settingsRef.current, shrinking: true };
+  }
+
+  if (songParam) {
+    try {
+      currentSong = requireSongById(songParam);
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'Unknown song id.');
+    }
   }
 
   currentFactory = styleRegistry.get(initialStyleId);
@@ -615,7 +693,10 @@ export function createBounceEngine(
       runState = 'idle';
       resetRun();
       updateTransport();
-      setStatus(`${song.title}: ${song.notes.length} notes, one per bounce.`);
+      const safety = song.safeToPost ? 'safe to post' : 'personal use only — not safe to post';
+      setStatus(
+        `${song.title}: ${song.notes.length} notes, one per bounce (${safety}).`,
+      );
       music.sync(runState, exporting);
     },
     loadMidiFile: async (file: File) => {
@@ -627,6 +708,8 @@ export function createBounceEngine(
           composer: parsed.composer,
           group: 'Uploads',
           notes: parsed.notes,
+          licence: 'original',
+          safeToPost: true,
         };
         songs.push(song);
         currentSong = song;
@@ -653,6 +736,9 @@ export function createBounceEngine(
     unlockMusic,
     notifySettingsChanged,
     exportVideo,
+    listSongs,
+    listStyles: catalogueStyles,
+    listThemes: catalogueThemes,
     dispose: () => {
       disposed = true;
       cancelAnimationFrame(raf);
@@ -664,7 +750,13 @@ export function createBounceEngine(
       style: currentFactory.id,
       seed: settings().seed,
       simTime,
-      song: { id: currentSong.id, title: currentSong.title, composer: currentSong.composer },
+      song: {
+        id: currentSong.id,
+        title: currentSong.title,
+        composer: currentSong.composer,
+        licence: currentSong.licence,
+        safeToPost: currentSong.safeToPost,
+      },
       progress: scene.progress?.() ?? null,
       finished: scene.isFinished(),
       canvas: { width: canvas.width, height: canvas.height },
@@ -694,7 +786,9 @@ export function createBounceEngine(
                   notes: [...currentSong.notes],
                 },
               }
-            : undefined,
+            : songParam
+              ? { song: songParam }
+              : undefined,
         );
         (
           window as unknown as { __bounceReelLastExport?: AutomationExportResponse }
@@ -710,6 +804,10 @@ export function createBounceEngine(
           audioCodec: result.audioCodec,
           styleId: result.styleId,
           seed: result.seed,
+          songId: currentSong.id,
+          songTitle: currentSong.title,
+          licence: currentSong.licence,
+          safeToPost: currentSong.safeToPost,
           notes: result.notes.map((n) => ({
             time: n.time,
             midi: n.midi,

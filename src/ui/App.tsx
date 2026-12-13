@@ -99,7 +99,11 @@ export default function App() {
   const songGroups = useMemo(() => {
     const groups = new Map<string, Song[]>();
     for (const song of songs) {
-      const key = song.group ?? 'Built-in tunes';
+      const raw = song.group ?? 'Built-in tunes';
+      const key =
+        raw === 'Persona 5' || !song.safeToPost
+          ? 'Persona 5 (personal use — not for public posts)'
+          : raw;
       const list = groups.get(key);
       if (list) list.push(song);
       else groups.set(key, [song]);
@@ -443,7 +447,9 @@ export default function App() {
                   <optgroup key={group} label={group}>
                     {list.map((song) => (
                       <option key={song.id} value={song.id}>
-                        {song.title} ({song.notes.length} notes)
+                        {song.safeToPost
+                          ? `${song.title} (${song.notes.length} notes)`
+                          : `${song.title} (${song.notes.length} notes · personal use)`}
                       </option>
                     ))}
                   </optgroup>
@@ -674,8 +680,12 @@ export default function App() {
               each sound event scheduled at its exact sim time, then WebCodecs (H.264+AAC MP4 when
               available, otherwise VP9+Opus WebM). Usually faster than real time. Background music
               stays out. Automation:{' '}
-              <code>window.__bounceReel.exportVideo({'{'} style, seed, melody, … {'}'})</code> or{' '}
-              <code>?export=1&amp;style=grow&amp;seed=42</code>.
+              <code>
+                window.__bounceReel.exportVideo({'{'} song: &apos;mountain-king&apos;, style, seed {'}'})
+              </code>{' '}
+              or <code>?export=1&amp;song=cancan&amp;style=grow&amp;seed=42</code>. Catalogue:{' '}
+              <code>listSongs({'{'} safeOnly: true {'}'})</code>, <code>listStyles()</code>,{' '}
+              <code>listThemes()</code>.
             </p>
           </SpotlightCard>
         </section>
@@ -683,8 +693,9 @@ export default function App() {
 
       <footer className="site-footer">
         <p>
-          Built-in tunes are public domain. Piano and background groove are synthesized live in the
-          browser (original work — no audio sample files). See <code>AUDIO_CREDITS.md</code>.
+          Public-domain tunes are safe to post; Persona 5 sequences are personal-use only. Piano and
+          background groove are synthesized live in the browser (original work — no audio sample
+          files). See <code>AUDIO_CREDITS.md</code>.
         </p>
         <p>
           UI motion pieces adapted from{' '}

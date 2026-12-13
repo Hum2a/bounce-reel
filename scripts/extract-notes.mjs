@@ -375,7 +375,10 @@ const lines = [
   '// files are stored in or served by the app.',
   "import type { Song } from './notes';",
   '',
-  'export const PERSONA_SONGS: Song[] = [',
+  "/** Raw Persona rows; notes.ts stamps licence + safeToPost: false. */",
+  "export type PersonaSongDraft = Omit<Song, 'licence' | 'safeToPost' | 'rightsHolder'>;",
+  '',
+  'export const PERSONA_SONGS: PersonaSongDraft[] = [',
 ];
 for (const track of results) {
   lines.push('  {');

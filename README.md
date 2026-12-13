@@ -78,12 +78,27 @@ npm run deploy
   falls back to **VP9 + Opus → WebM** when AAC is unavailable. Usually
   faster than real time. Background music stays out.
 
+## Songs and licensing
+
+Every built-in song has `licence` (`public-domain` | `original` |
+`copyrighted`) and `safeToPost`. Public-domain melodies in
+`src/public-domain-songs.ts` are hand-encoded MIDI note lists (no
+recordings) and are marked safe to post. Persona 5 sequences stay in the
+picker for personal use but are `safeToPost: false`.
+
+```bash
+npm run catalogue -- songs --safe-only   # JSON list for automation
+npm run catalogue -- styles
+npm run catalogue -- themes
+```
+
 ## Persona 5 note sequences
 
 `src/persona-songs.ts` holds 72-note melody sequences for 37 Persona 5
 tracks — 24 base-game favourites plus 13 Royal / Strikers tracks. They
-appear in the tune picker under the **Persona 5** group and play through
-the same synth as the built-in tunes.
+appear in the tune picker under **Persona 5 (personal use)** and play
+through the same synth as the built-in tunes. Automation should use
+`listSongs({ safeOnly: true })` so they are never picked for public posts.
 
 No audio is stored, served or deployed. The sequences are generated
 offline by `scripts/extract-notes.mjs`, which decodes the owner's local
@@ -102,21 +117,21 @@ machine; only the derived note numbers are committed.
 ## Headless / automation export
 
 ```js
+const safe = window.__bounceReel.listSongs({ safeOnly: true });
 const result = await window.__bounceReel.exportVideo({
+  song: 'mountain-king', // or melody: { title, notes }
   style: 'grow',
   seed: 42,
   styleParams: { variant: 'ball', growth: 5 },
-  melody: {
-    title: 'Test Arpeggio',
-    composer: 'Automation',
-    notes: [60, 64, 67, 72, 67, 64],
-  },
   onProgress: ({ phase, ratio, message }) => console.log(phase, ratio, message),
 });
 // result.blob / result.base64 / result.notes / result.styleId / result.seed
+// result.songId / result.licence / result.safeToPost
 ```
 
-Or `?export=1&style=ring-escape&seed=7`. When finished,
+Catalogue helpers: `listSongs()`, `listStyles()`, `listThemes()`.
+
+Or `?export=1&song=cancan&style=ring-escape&seed=7`. When finished,
 `document.documentElement.dataset.exportReady === '1'` and
 `window.__bounceReelLastExport` holds the payload.
 

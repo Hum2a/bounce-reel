@@ -5,6 +5,9 @@
  */
 
 import { PERSONA_SONGS } from './persona-songs';
+import { PUBLIC_DOMAIN_SONGS } from './public-domain-songs';
+
+export type SongLicence = 'public-domain' | 'original' | 'copyrighted';
 
 export interface Song {
   id: string;
@@ -13,6 +16,24 @@ export interface Song {
   /** Optional picker group; songs without one fall under "Built-in tunes". */
   group?: string;
   notes: number[];
+  /** How the composition may be used when posting exports. */
+  licence: SongLicence;
+  /** Rights holder when licence is copyrighted (e.g. Atlus / SEGA). */
+  rightsHolder?: string;
+  /** True only when safe for public Shorts / Reels / TikTok posts. */
+  safeToPost: boolean;
+}
+
+/** Catalogue row for automation (no note arrays). */
+export interface SongCatalogueEntry {
+  id: string;
+  title: string;
+  composer: string;
+  group: string;
+  noteCount: number;
+  licence: SongLicence;
+  rightsHolder?: string;
+  safeToPost: boolean;
 }
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -66,84 +87,53 @@ export class NoteSequencer {
   }
 }
 
-// Built-in tunes are all public domain, encoded by hand as MIDI numbers.
+const PERSONA_AS_SONGS: Song[] = PERSONA_SONGS.map((song) => ({
+  ...song,
+  licence: 'copyrighted' as const,
+  rightsHolder: 'Atlus / SEGA',
+  safeToPost: false,
+}));
 
-const FUR_ELISE: Song = {
-  id: 'fur-elise',
-  title: 'Für Elise (opening)',
-  composer: 'Beethoven',
-  notes: [
-    76, 75, 76, 75, 76, 71, 74, 72, // E5 D#5 E5 D#5 E5 B4 D5 C5
-    69, 60, 64, 69, 71, // A4, C4 E4 A4, B4
-    64, 68, 71, 72, // E4 G#4 B4, C5
-    64, 76, 75, 76, 75, 76, 71, 74, 72, // E4, then the opening again
-    69, 60, 64, 69, 71,
-    64, 72, 71, 69, // E4 C5 B4 A4
-  ],
-};
+/** All built-in tunes: public-domain first, then Persona (not safe to post). */
+export const BUILT_IN_SONGS: Song[] = [...PUBLIC_DOMAIN_SONGS, ...PERSONA_AS_SONGS];
 
-const ODE_TO_JOY: Song = {
-  id: 'ode-to-joy',
-  title: 'Ode to Joy',
-  composer: 'Beethoven',
-  notes: [
-    64, 64, 65, 67, 67, 65, 64, 62, // E E F G G F E D
-    60, 60, 62, 64, 64, 62, 62, // C C D E E D D
-    64, 64, 65, 67, 67, 65, 64, 62,
-    60, 60, 62, 64, 62, 60, 60, // C C D E D C C
-    62, 62, 64, 60, 62, 64, 65, 64, 60, // D D E C D E F E C
-    62, 64, 65, 64, 62, 60, 62, 55, // D E F E D C D G3
-    64, 64, 65, 67, 67, 65, 64, 62,
-    60, 60, 62, 64, 62, 60, 60,
-  ],
-};
+/** Songs marked safe for public posting (public-domain / original only). */
+export const SAFE_TO_POST_SONGS: Song[] = BUILT_IN_SONGS.filter((s) => s.safeToPost);
 
-const TWINKLE: Song = {
-  id: 'twinkle',
-  title: 'Twinkle Twinkle Little Star',
-  composer: 'Traditional',
-  notes: [
-    60, 60, 67, 67, 69, 69, 67, // C C G G A A G
-    65, 65, 64, 64, 62, 62, 60, // F F E E D D C
-    67, 67, 65, 65, 64, 64, 62, // G G F F E E D
-    67, 67, 65, 65, 64, 64, 62,
-    60, 60, 67, 67, 69, 69, 67,
-    65, 65, 64, 64, 62, 62, 60,
-  ],
-};
+export function getSongById(id: string): Song | undefined {
+  return BUILT_IN_SONGS.find((s) => s.id === id);
+}
 
-const CANON: Song = {
-  id: 'canon',
-  title: 'Canon in D (melody)',
-  composer: 'Pachelbel',
-  notes: [
-    78, 76, 74, 73, 71, 69, 71, 73, // F#5 E5 D5 C#5 B4 A4 B4 C#5
-    74, 73, 71, 69, 67, 66, 67, 64, // D5 C#5 B4 A4 G4 F#4 G4 E4
-    66, 64, 62, 61, 59, 57, 59, 61, // F#4 E4 D4 C#4 B3 A3 B3 C#4
-    62, 61, 59, 57, 55, 54, 55, 52, // D4 C#4 B3 A3 G3 F#3 G3 E3
-    74, 66, 69, 66, 71, 66, 69, 66, // D5 F#4 A4 F#4 B4 F#4 A4 F#4
-    74, 66, 69, 66, 73, 66, 69, 66, // D5 F#4 A4 F#4 C#5 F#4 A4 F#4
-  ],
-};
+export function requireSongById(id: string): Song {
+  const song = getSongById(id);
+  if (!song) {
+    const ids = BUILT_IN_SONGS.map((s) => s.id).join(', ');
+    throw new Error(`Unknown song id "${id}". Valid ids: ${ids}`);
+  }
+  return song;
+}
 
-const GREENSLEEVES: Song = {
-  id: 'greensleeves',
-  title: 'Greensleeves',
-  composer: 'Traditional',
-  notes: [
-    69, 72, 74, 76, 77, 76, 74, 71, // A4 C5 D5 E5 F5 E5 D5 B4
-    67, 69, 71, 72, 69, // G4 A4 B4 C5 A4
-    69, 68, 69, 71, 68, 64, // A4 G#4 A4 B4 G#4 E4
-    69, 72, 74, 76, 77, 76, 74, 71,
-    67, 69, 71, 72, 71, 69, 68, 66, 68, 69, // ... B4 A4 G#4 F#4 G#4 A4
-  ],
-};
+export interface ListSongsOptions {
+  /** When true, only return songs with safeToPost. */
+  safeOnly?: boolean;
+}
 
-export const BUILT_IN_SONGS: Song[] = [
-  FUR_ELISE,
-  ODE_TO_JOY,
-  TWINKLE,
-  CANON,
-  GREENSLEEVES,
-  ...PERSONA_SONGS,
-];
+/** Machine-readable catalogue for automation (no MIDI arrays). */
+export function listSongs(options: ListSongsOptions = {}): SongCatalogueEntry[] {
+  const source = options.safeOnly ? SAFE_TO_POST_SONGS : BUILT_IN_SONGS;
+  return source.map((song) => ({
+    id: song.id,
+    title: song.title,
+    composer: song.composer,
+    group: song.group ?? 'Built-in tunes',
+    noteCount: song.notes.length,
+    licence: song.licence,
+    rightsHolder: song.rightsHolder,
+    safeToPost: song.safeToPost,
+  }));
+}
+
+/** Default tune for UI / URL export when none is specified — always safe. */
+export function defaultSong(): Song {
+  return SAFE_TO_POST_SONGS[0] ?? PUBLIC_DOMAIN_SONGS[0];
+}
