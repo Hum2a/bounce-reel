@@ -8,7 +8,15 @@ import type { Song } from './notes';
 import { PERSONA_SONGS } from './persona-songs';
 
 function song(overrides: Partial<Song> = {}): Song {
-  return { id: 'test', title: 'Test', composer: '', notes: [60, 62, 64], ...overrides };
+  return {
+    id: 'test',
+    title: 'Test',
+    composer: '',
+    notes: [60, 62, 64],
+    licence: 'original',
+    safeToPost: true,
+    ...overrides,
+  };
 }
 
 describe('audition timeline', () => {
@@ -69,7 +77,10 @@ describe('Persona 5 source timing', () => {
       for (const duration of track.durationsMs!) {
         expect(duration).toBeGreaterThan(0);
       }
-      expect(buildAuditionTimeline(track).fromSource, track.id).toBe(true);
+      expect(
+        buildAuditionTimeline({ ...track, licence: 'copyrighted', safeToPost: false }).fromSource,
+        track.id,
+      ).toBe(true);
     }
   });
 });

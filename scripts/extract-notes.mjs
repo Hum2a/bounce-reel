@@ -377,11 +377,6 @@ for (let i = 0; i < tracks.length; i++) {
         `voiced ${Math.round(analysis.voiced * 100)}% ` +
         `(${((Date.now() - started) / 1000).toFixed(1)}s)`,
     );
-    console.log(
-      `  [${i + 1}/${tracks.length}] ${meta.album} - ${meta.title}: ${notes.length} notes, ` +
-        `starts ${results[results.length - 1].windowStartSec}s, voiced ${Math.round(analysis.voiced * 100)}% ` +
-        `(${((Date.now() - started) / 1000).toFixed(1)}s)`,
-    );
     console.log(`      ${notes.slice(0, 24).join(' ')}${notes.length > 24 ? ' ...' : ''}`);
   } catch (error) {
     console.error(`  [${i + 1}/${tracks.length}] ${track.rel}: FAILED ${error.message}`);
@@ -398,7 +393,10 @@ const lines = [
   '// files are stored in or served by the app.',
   "import type { Song } from './notes';",
   '',
-  'export const PERSONA_SONGS: Song[] = [',
+  "/** Raw Persona rows; notes.ts stamps licence + safeToPost: false. */",
+  "export type PersonaSongDraft = Omit<Song, 'licence' | 'safeToPost' | 'rightsHolder'>;",
+  '',
+  'export const PERSONA_SONGS: PersonaSongDraft[] = [',
 ];
 for (const track of results) {
   lines.push('  {');

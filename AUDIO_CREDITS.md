@@ -12,7 +12,8 @@ on the owner's machine and are never stored, served or played by the app.
 | --- | --- | --- | --- | --- | --- | --- |
 | Bounce-melody piano | `src/audio.ts` (`PianoSynth`) | — (live synth) | Bounce Reel | Original synthesis for this project | Original work for Bounce Reel (all rights retained by the project owner; redistributed with the app) | 2026-12-13 |
 | Background groove + finish sting | `src/music.ts` (`BackgroundMusic`) | Neon Curb Groove (working title; UI does not show a Persona-related name) | Bounce Reel / SlopBot | Original procedural composition: drums, slap-style bass, Rhodes chords, brass stabs written for Bounce Reel in an acid-jazz / funk genre feel. No MIDI imports, no samples. | Original work for Bounce Reel (all rights retained by the project owner; redistributed with the app) | 2026-12-13 |
-| Persona 5 melodies | `src/persona-songs.ts` | 37 tracks (24 base-game, 13 Royal / Strikers) | Atlus Sound Team (original recordings) | Derived monophonic note sequences produced by `scripts/extract-notes.mjs` from the owner's local M4A collection. No audio files are committed. | Not original to Bounce Reel. Derived from copyrighted recordings for personal use; do not redistribute commercially. | 2026-12-13 |
+| Public-domain melodies | `src/public-domain-songs.ts` | ~25 classical / folk hooks (Grieg, Mozart, Joplin, Vivaldi, …) | Various (all deceased >70 years or traditional folk) | Hand-encoded MIDI note numbers from public-domain compositions; no recordings | Public domain compositions; `safeToPost: true` | 2026-12-13 |
+| Persona 5 melodies | `src/persona-songs.ts` | 37 tracks (24 base-game, 13 Royal / Strikers) | Atlus Sound Team (original recordings) | Derived monophonic note sequences produced by `scripts/extract-notes.mjs` from the owner's local M4A collection. No audio files are committed. | Copyrighted (Atlus / SEGA). `safeToPost: false` — personal use only; public posts can attract claims. | 2026-12-13 |
 
 ## Persona 5 note sequences — derived, not app audio
 
@@ -22,8 +23,9 @@ on the owner's machine and are never stored, served or played by the app.
 - The synth plays them exactly like a built-in tune. No recording, sample,
   or third-party audio file is bundled, served, or mixed into exports.
 - Because they reproduce recognisable Atlus / SEGA melodies, public posts
-  can still attract copyright claims. The original procedural groove is the
-  safe option for anything you publish.
+  can still attract copyright claims. Use `listSongs({ safeOnly: true })`
+  or the public-domain tunes in `src/public-domain-songs.ts` for anything
+  you publish.
 
 ## Why the synthesized soundtrack is original (and safe for Shorts / Reels / TikTok)
 

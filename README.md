@@ -139,12 +139,28 @@ not a canned animation.
   re-simulated at a fixed 1/240 s step and its notes scheduled on an
   `OfflineAudioContext`, so the video is frame-exact and repeatable.
 
+## Songs and licensing
+
+Every built-in song has `licence` (`public-domain` | `original` |
+`copyrighted`) and `safeToPost`. Public-domain melodies in
+`src/public-domain-songs.ts` are hand-encoded MIDI note lists (no
+recordings) and are marked safe to post. Persona 5 sequences stay in the
+picker for personal use but are `safeToPost: false`.
+
+```bash
+npm run catalogue -- songs --safe-only   # JSON list for automation
+npm run catalogue -- styles
+npm run catalogue -- themes
+```
+
 ## Persona 5 note sequences
 
 `src/persona-songs.ts` holds 72-note melody sequences for 37 Persona 5 tracks —
 24 base-game favourites plus 13 Royal / Strikers tracks. They appear in the tune
-picker under the **Persona 5** group. Each carries the onset and length of every
-note, so **Hear it** replays the original rhythm.
+picker under **Persona 5 (personal use)** and play through the same synth as the
+built-in tunes. Each carries the onset and length of every note, so **Hear it**
+replays the original rhythm. Automation should use `listSongs({ safeOnly: true })`
+so they are never picked for public posts.
 
 No audio is stored, served or deployed. The sequences are generated offline by
 [`scripts/extract-notes.mjs`](scripts/extract-notes.mjs), which decodes the
@@ -201,21 +217,21 @@ npm run deploy
 ## Headless / automation export
 
 ```js
+const safe = window.__bounceReel.listSongs({ safeOnly: true });
 const result = await window.__bounceReel.exportVideo({
+  song: 'mountain-king', // or melody: { title, notes }
   style: 'grow',
   seed: 42,
   styleParams: { variant: 'ball', growth: 5 },
-  melody: {
-    title: 'Test Arpeggio',
-    composer: 'Automation',
-    notes: [60, 64, 67, 72, 67, 64],
-  },
   onProgress: ({ phase, ratio, message }) => console.log(phase, ratio, message),
 });
 // result.blob / result.base64 / result.notes / result.styleId / result.seed
+// result.songId / result.licence / result.safeToPost
 ```
 
-Or deep-link it: `?export=1&style=ring-escape&seed=7`. When the render finishes,
+Catalogue helpers: `listSongs()`, `listStyles()`, `listThemes()`.
+
+Or deep-link it: `?export=1&song=cancan&style=ring-escape&seed=7`. When the render finishes,
 `document.documentElement.dataset.exportReady === '1'` and
 `window.__bounceReelLastExport` holds the payload.
 

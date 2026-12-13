@@ -28,4 +28,12 @@ describe('Persona 5 sequence table', () => {
     const ids = new Set(BUILT_IN_SONGS.map((song) => song.id));
     for (const song of PERSONA_SONGS) expect(ids.has(song.id), song.id).toBe(true);
   });
+
+  it('is never marked safe to post', () => {
+    for (const draft of PERSONA_SONGS) {
+      const song = BUILT_IN_SONGS.find((s) => s.id === draft.id)!;
+      expect(song.safeToPost, draft.id).toBe(false);
+      expect(song.licence, draft.id).toBe('copyrighted');
+    }
+  });
 });
