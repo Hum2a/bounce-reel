@@ -64,6 +64,46 @@ describe('built-in songs', () => {
     const furElise = BUILT_IN_SONGS.find((s) => s.id === 'fur-elise')!;
     expect(furElise.notes.slice(0, 3)).toEqual([76, 75, 76]);
   });
+
+  it('ships the Christmas pack carols', () => {
+    const ids = BUILT_IN_SONGS.map((s) => s.id);
+    expect(ids).toContain('jingle-bells');
+    expect(ids).toContain('deck-the-halls');
+    expect(ids).toContain('silent-night');
+  });
+
+  it('Jingle Bells starts E E E and ends on C', () => {
+    const song = BUILT_IN_SONGS.find((s) => s.id === 'jingle-bells')!;
+    expect(song.notes.slice(0, 3)).toEqual([76, 76, 76]);
+    expect(song.notes[song.notes.length - 1]).toBe(72);
+    expect(song.notes).toHaveLength(50);
+  });
+
+  it('Deck the Halls walks down G F E D C and ends on C', () => {
+    const song = BUILT_IN_SONGS.find((s) => s.id === 'deck-the-halls')!;
+    expect(song.notes.slice(0, 5)).toEqual([67, 65, 64, 62, 60]);
+    expect(song.notes[song.notes.length - 1]).toBe(60);
+    expect(song.notes).toHaveLength(68);
+  });
+
+  it('Silent Night starts G A G E and ends on C', () => {
+    const song = BUILT_IN_SONGS.find((s) => s.id === 'silent-night')!;
+    expect(song.notes.slice(0, 4)).toEqual([67, 69, 67, 64]);
+    expect(song.notes[song.notes.length - 1]).toBe(72);
+    expect(song.notes).toHaveLength(46);
+  });
+
+  it('each carol plays note by note to completion via the sequencer', () => {
+    for (const id of ['jingle-bells', 'deck-the-halls', 'silent-night']) {
+      const song = BUILT_IN_SONGS.find((s) => s.id === id)!;
+      const seq = new NoteSequencer(song.notes);
+      const played: number[] = [];
+      let note: number | null;
+      while ((note = seq.next()) !== null) played.push(note);
+      expect(played).toEqual(song.notes);
+      expect(seq.finished).toBe(true);
+    }
+  });
 });
 
 describe('midi helpers', () => {

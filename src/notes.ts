@@ -135,10 +135,61 @@ const GREENSLEEVES: Song = {
   ],
 };
 
+// Christmas pack: public-domain carols, hand-encoded like the tunes above.
+
+const JINGLE_BELLS: Song = {
+  id: 'jingle-bells',
+  title: 'Jingle Bells (chorus)',
+  composer: 'James Pierpont, 1857',
+  notes: [
+    76, 76, 76, 76, 76, 76, // E E E, E E E
+    76, 79, 72, 74, 76, // E G C D E
+    77, 77, 77, 77, 77, 76, 76, 76, 76, 76, // F F F F F E E E E E
+    74, 74, 76, 74, 79, // D D E D G
+    76, 76, 76, 76, 76, 76,
+    76, 79, 72, 74, 76,
+    77, 77, 77, 77, 77, 76, 76, 76, // F F F F F E E E
+    79, 79, 77, 74, 72, // G G F D C
+  ],
+};
+
+const DECK_THE_HALLS: Song = {
+  id: 'deck-the-halls',
+  title: 'Deck the Halls',
+  composer: 'Traditional Welsh (Nos Galan)',
+  notes: [
+    67, 65, 64, 62, 60, 62, 64, 60, // G F E D C D E C
+    62, 64, 65, 62, 64, 62, 60, 59, 60, // fa la la la la, la la la la
+    67, 65, 64, 62, 60, 62, 64, 60,
+    62, 64, 65, 62, 64, 62, 60, 59, 60,
+    62, 64, 65, 62, 64, 65, 67, 62, // Don we now our gay apparel
+    64, 66, 67, 69, 71, 72, 71, 69, 67, // fa la la, la la la, la la la
+    67, 65, 64, 62, 60, 62, 64, 60,
+    69, 69, 69, 69, 67, 65, 64, 62, 60, // fa la la la la, la la la la
+  ],
+};
+
+const SILENT_NIGHT: Song = {
+  id: 'silent-night',
+  title: 'Silent Night',
+  composer: 'Gruber / Mohr, 1818',
+  notes: [
+    67, 69, 67, 64, 67, 69, 67, 64, // G A G E, G A G E
+    74, 74, 71, 72, 72, 67, // D D B, C C G
+    69, 69, 72, 71, 69, 67, 69, 67, 64, // A A C B A G A G E
+    69, 69, 72, 71, 69, 67, 69, 67, 64,
+    74, 74, 77, 74, 71, 72, 76, // D D F D B C E
+    72, 67, 64, 67, 65, 74, 72, // C G E G F D C
+  ],
+};
+
 export const BUILT_IN_SONGS: Song[] = [
   FUR_ELISE,
   ODE_TO_JOY,
   TWINKLE,
   CANON,
   GREENSLEEVES,
+  JINGLE_BELLS,
+  DECK_THE_HALLS,
+  SILENT_NIGHT,
 ];
