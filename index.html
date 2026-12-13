@@ -118,6 +118,10 @@
             <input id="muteToggle" type="checkbox" />
             <span>Mute</span>
           </label>
+          <label class="toggle">
+            <input id="musicToggle" type="checkbox" checked />
+            <span>Background music <small>(original acid-jazz groove — off while playing / exporting)</small></span>
+          </label>
         </fieldset>
 
         <fieldset>
@@ -135,7 +139,11 @@
     </main>
 
     <footer>
-      <p>Built-in tunes are public domain. Piano sound is synthesized live — no audio files.</p>
+      <p>
+        Built-in tunes are public domain. Piano and background groove are
+        synthesized live in the browser (original work — no audio sample files).
+        See <code>AUDIO_CREDITS.md</code>.
+      </p>
     </footer>
 
     <script type="module" src="/src/main.ts"></script>

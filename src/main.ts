@@ -12,6 +12,11 @@ import {
 import { BUILT_IN_SONGS, NoteSequencer, midiToName, type Song } from './notes';
 import { parseMidiFile } from './midi';
 import { PianoSynth } from './audio';
+import {
+  BackgroundMusic,
+  loadMusicEnabled,
+  type RunState,
+} from './music';
 
 // ---------------------------------------------------------------- themes
 
@@ -84,6 +89,7 @@ const trailLengthInput = $<HTMLInputElement>('trailLength');
 const flashToggle = $<HTMLInputElement>('flashToggle');
 const volumeInput = $<HTMLInputElement>('volume');
 const muteToggle = $<HTMLInputElement>('muteToggle');
+const musicToggle = $<HTMLInputElement>('musicToggle');
 
 // ---------------------------------------------------------------- state
 
@@ -98,7 +104,6 @@ const circle: CircleState = {
 };
 let ball: BallState = createBall(circle, Number(speedInput.value));
 
-type RunState = 'idle' | 'playing' | 'paused' | 'finished';
 let runState: RunState = 'idle';
 let exporting = false;
 let finishTailUntil = 0; // performance.now() deadline after the last note
@@ -109,6 +114,21 @@ let trail: Array<{ x: number; y: number }> = [];
 let lastNoteName = '';
 
 const synth = new PianoSynth();
+const music = new BackgroundMusic();
+musicToggle.checked = loadMusicEnabled();
+music.setEnabled(musicToggle.checked);
+
+function ensureAudio(): void {
+  const ctx = synth.ensureContext();
+  const speakers = synth.speakersInput;
+  if (speakers) music.attach(ctx, speakers);
+  synth.setVolume(Number(volumeInput.value));
+  synth.setMuted(muteToggle.checked);
+  music.setVolume(Number(volumeInput.value));
+  music.setMuted(muteToggle.checked);
+  music.setEnabled(musicToggle.checked);
+  music.sync(runState, exporting);
+}
 
 function physicsParams(): PhysicsParams {
   return {
@@ -139,6 +159,7 @@ function updatePlayButton(): void {
   restartBtn.disabled = exporting;
   exportBtn.disabled = exporting;
   cancelExportBtn.hidden = !exporting;
+  music.sync(runState, exporting);
 }
 
 function resetRun(): void {
@@ -153,12 +174,16 @@ function resetRun(): void {
 }
 
 function startPlaying(): void {
-  synth.ensureContext();
-  synth.setVolume(Number(volumeInput.value));
-  synth.setMuted(muteToggle.checked);
+  ensureAudio();
   if (runState === 'finished' || runState === 'idle') resetRun();
   runState = 'playing';
   updatePlayButton();
+}
+
+/** Start the idle groove after a real gesture without starting the ball. */
+function unlockMusic(): void {
+  ensureAudio();
+  music.sync(runState, exporting);
 }
 
 // ---------------------------------------------------------------- impacts
@@ -370,7 +395,7 @@ function startExport(): void {
     return;
   }
 
-  synth.ensureContext();
+  ensureAudio();
   const audioStream = synth.audioStream;
   if (!audioStream) {
     setStatus('Audio could not start, so export cannot include sound. Tap Play once, then try again.');
@@ -478,6 +503,12 @@ restartBtn.addEventListener('click', () => {
   startPlaying();
 });
 
+// Any early control gesture can unlock audio so the idle groove can start
+// before Play (browsers still require a user gesture).
+for (const el of [songSelect, midiUpload, musicToggle, volumeInput, muteToggle]) {
+  el.addEventListener('pointerdown', unlockMusic, { once: true });
+}
+
 exportBtn.addEventListener('click', startExport);
 cancelExportBtn.addEventListener('click', () => {
   recordedChunks = [];
@@ -493,6 +524,7 @@ songSelect.addEventListener('change', () => {
   resetRun();
   updatePlayButton();
   setStatus(`${song.title}: ${song.notes.length} notes, one per bounce.`);
+  music.sync(runState, exporting);
 });
 
 midiUpload.addEventListener('change', async () => {
@@ -547,8 +579,22 @@ shrinkingInput.addEventListener('change', () => {
 volumeInput.addEventListener('input', () => {
   refreshOutputs();
   synth.setVolume(Number(volumeInput.value));
+  music.setVolume(Number(volumeInput.value));
 });
-muteToggle.addEventListener('change', () => synth.setMuted(muteToggle.checked));
+muteToggle.addEventListener('change', () => {
+  synth.setMuted(muteToggle.checked);
+  music.setMuted(muteToggle.checked);
+});
+musicToggle.addEventListener('change', () => {
+  unlockMusic();
+  music.setEnabled(musicToggle.checked);
+  music.sync(runState, exporting);
+  setStatus(
+    musicToggle.checked
+      ? 'Background groove on — fades out while the ball is playing.'
+      : 'Background groove off.',
+  );
+});
 
 // ---------------------------------------------------------------- init
 
@@ -556,7 +602,7 @@ populateSongs(currentSong.id);
 refreshOutputs();
 resetRun();
 updatePlayButton();
-setStatus('Pick a tune (or upload a MIDI file), then press Play.');
+setStatus('Pick a tune (or upload a MIDI file), then press Play. Background groove starts after your first tap.');
 
 // Handy for headless verification and tinkering in devtools.
 (window as unknown as { __bounceReel: unknown }).__bounceReel = {

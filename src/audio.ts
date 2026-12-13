@@ -2,12 +2,17 @@
  * WebAudio synthesized piano-ish tone. No audio files, no samples —
  * a few harmonics with a fast attack and exponential decay, through a
  * gentle low-pass filter and compressor so fast bounces don't clip.
+ *
+ * Graph: piano master → compressor → speakers
+ *                    ↘ MediaStreamDestination (exports)
+ *         speakersBus → compressor → speakers only (background music)
  */
 import { midiToFrequency } from './notes';
 
 export class PianoSynth {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
+  private speakersBus: GainNode | null = null;
   private streamDestination: MediaStreamAudioDestinationNode | null = null;
   private volume = 0.8;
   private muted = false;
@@ -29,9 +34,14 @@ export class PianoSynth {
       this.master = this.ctx.createGain();
       this.master.connect(compressor);
 
-      // A parallel tap so exports can record the same audio the user hears.
+      // Parallel tap so exports can record the same piano audio the user hears.
       this.streamDestination = this.ctx.createMediaStreamDestination();
       this.master.connect(this.streamDestination);
+
+      // Speakers-only bus for background music (intentionally not exported).
+      this.speakersBus = this.ctx.createGain();
+      this.speakersBus.gain.value = 1;
+      this.speakersBus.connect(compressor);
 
       this.applyVolume();
     }
@@ -41,6 +51,14 @@ export class PianoSynth {
 
   get audioStream(): MediaStream | null {
     return this.streamDestination?.stream ?? null;
+  }
+
+  /**
+   * Connect background music here. It reaches the speakers via the
+   * compressor but never the export MediaStream.
+   */
+  get speakersInput(): GainNode | null {
+    return this.speakersBus;
   }
 
   setVolume(volume: number): void {
