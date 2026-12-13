@@ -1,6 +1,6 @@
 /**
  * Framework-agnostic Bounce Reel runtime: StyleScene loop, audio, and
- * MediaRecorder export. The React shell owns chrome; this owns the stage.
+ * deterministic offline export. The React shell owns chrome; this owns the stage.
  */
 import { STAGE_HEIGHT, STAGE_WIDTH } from '../physics';
 import { BUILT_IN_SONGS, midiToName, type Song } from '../notes';
@@ -19,6 +19,12 @@ import {
   type StyleFactory,
   type StyleScene,
 } from '../styles';
+import {
+  PHYSICS_SUBSTEP,
+  exportStyleVideo,
+  type ExportProgress,
+  type StyleExportResult,
+} from '../export';
 
 export interface BounceSettings {
   gravity: number;
@@ -60,6 +66,49 @@ export interface BounceEngineCallbacks {
   onStyleChange: (factory: StyleFactory, params: Record<string, unknown>, seed: number) => void;
 }
 
+export interface AutomationMelody {
+  title: string;
+  composer?: string;
+  notes: number[];
+}
+
+export interface AutomationExportRequest {
+  style?: string;
+  seed?: number;
+  melody?: AutomationMelody;
+  styleParams?: Record<string, unknown>;
+  gravity?: number;
+  speed?: number;
+  bounciness?: number;
+  circleSize?: number;
+  shrinking?: boolean;
+  theme?: string;
+  ballColour?: string;
+  trail?: boolean;
+  trailLength?: number;
+  flash?: boolean;
+  volume?: number;
+  includeBackgroundMusic?: boolean;
+  onProgress?: (progress: ExportProgress) => void;
+}
+
+export interface AutomationExportResponse {
+  blob: Blob;
+  filename: string;
+  mimeType: 'video/mp4' | 'video/webm';
+  width: number;
+  height: number;
+  fps: number;
+  duration: number;
+  videoCodec: string;
+  audioCodec: string;
+  styleId: string;
+  seed: number;
+  notes: Array<{ time: number; midi?: number; velocity: number; frameIndex: number }>;
+  base64: string;
+  objectUrl: string;
+}
+
 export interface BounceEngine {
   playToggle: () => void;
   restart: () => void;
@@ -67,11 +116,13 @@ export interface BounceEngine {
   cancelExport: () => void;
   selectSong: (id: string) => void;
   loadMidiFile: (file: File) => Promise<void>;
+  loadMelody: (melody: AutomationMelody) => Song;
   setStyle: (id: string, nextSeed?: number) => void;
   setStyleParam: (key: string, value: unknown) => void;
   setSeed: (seed: number) => void;
   unlockMusic: () => void;
   notifySettingsChanged: () => void;
+  exportVideo: (request?: AutomationExportRequest) => Promise<AutomationExportResponse>;
   dispose: () => void;
   getSnapshot: () => unknown;
 }
@@ -226,28 +277,27 @@ export function createBounceEngine(
 
   let lastFrame = performance.now();
   let accumulator = 0;
-  const SUBSTEP = 1 / 240;
+  let exportAbort: AbortController | null = null;
 
   function frame(now: number): void {
     if (disposed) return;
     const dt = Math.min(0.05, (now - lastFrame) / 1000);
     lastFrame = now;
 
-    if (runState === 'playing') {
+    if (runState === 'playing' && !exporting) {
       accumulator += dt;
-      while (accumulator >= SUBSTEP) {
-        const events = scene.step(SUBSTEP);
-        simTime += SUBSTEP;
+      while (accumulator >= PHYSICS_SUBSTEP) {
+        const events = scene.step(PHYSICS_SUBSTEP);
+        simTime += PHYSICS_SUBSTEP;
         onSoundEvents(events);
-        accumulator -= SUBSTEP;
+        accumulator -= PHYSICS_SUBSTEP;
       }
       updateProgress();
 
       if (scene.isFinished()) {
         runState = 'finished';
         updateTransport();
-        if (exporting) stopExport();
-        else setStatus('Finished — play again, tweak the physics, or export the video.');
+        setStatus('Finished — play again, tweak the physics, or export the video.');
       }
     }
 
@@ -255,102 +305,186 @@ export function createBounceEngine(
     raf = requestAnimationFrame(frame);
   }
 
-  let recorder: MediaRecorder | null = null;
-  let recordedChunks: Blob[] = [];
-  let exportMimeType = '';
+  function presentDownload(result: StyleExportResult): void {
+    const url = URL.createObjectURL(result.blob);
+    const label = result.mimeType.includes('mp4') ? 'MP4' : 'WebM';
+    callbacks.onDownload({
+      url,
+      filename: result.filename,
+      meta:
+        `${label} · ${result.videoCodec.toUpperCase()}+${result.audioCodec.toUpperCase()} · ` +
+        `${result.width}×${result.height} · ${(result.blob.size / 1_048_576).toFixed(1)} MB`,
+    });
+  }
 
-  const MIME_CANDIDATES = [
-    'video/mp4;codecs=avc1.640028,mp4a.40.2',
-    'video/mp4',
-    'video/webm;codecs=vp9,opus',
-    'video/webm;codecs=vp8,opus',
-    'video/webm',
-  ];
+  async function runExport(
+    overrides: Partial<AutomationExportRequest> = {},
+  ): Promise<StyleExportResult> {
+    if (exporting) throw new Error('An export is already in progress.');
 
-  function pickMimeType(): string | null {
-    if (typeof MediaRecorder === 'undefined') return null;
-    return MIME_CANDIDATES.find((m) => MediaRecorder.isTypeSupported(m)) ?? null;
+    exportAbort = new AbortController();
+    exporting = true;
+    callbacks.onDownload(null);
+    runState = 'paused';
+    updateTransport();
+    setStatus('Exporting 1080×1920 video (deterministic, faster than real time)…');
+
+    const s = settings();
+    const styleId = overrides.style ?? s.styleId;
+    const exportSeed = overrides.seed ?? s.seed;
+    const melody = overrides.melody;
+    const song: Song = melody
+      ? {
+          id: `export-${Date.now()}`,
+          title: melody.title.trim(),
+          composer: (melody.composer ?? '').trim(),
+          notes: melody.notes.map((n) => Math.round(Number(n))),
+        }
+      : currentSong;
+
+    const shared: SharedPhysics = {
+      gravity: overrides.gravity ?? s.gravity,
+      bounciness: overrides.bounciness ?? s.bounciness,
+      targetSpeed: overrides.speed ?? s.speed,
+      circleRadius: overrides.circleSize ?? s.circleSize,
+      shrinking: overrides.shrinking ?? s.shrinking,
+      shrinkRate: 4.2,
+      minCircleRadius: 104,
+      ballColour: overrides.ballColour ?? s.ballColour,
+      trail: overrides.trail ?? s.trail,
+      trailLength: overrides.trailLength ?? s.trailLength,
+      flash: overrides.flash ?? s.flash,
+    };
+
+    const themeKey = overrides.theme ?? s.theme;
+    const theme = THEMES[themeKey] ?? THEMES.dark;
+    const params = {
+      ...defaultStyleParams(styleRegistry.get(styleId)),
+      ...s.styleParams,
+      ...overrides.styleParams,
+    };
+    const volume =
+      s.mute && overrides.volume === undefined ? 0 : (overrides.volume ?? s.volume);
+
+    try {
+      const result = await exportStyleVideo({
+        style: styleId,
+        seed: exportSeed,
+        song,
+        params,
+        shared,
+        theme,
+        volume,
+        includeBackgroundMusic: overrides.includeBackgroundMusic ?? false,
+        signal: exportAbort.signal,
+        onProgress: (p: ExportProgress) => {
+          setStatus(p.message);
+          if (p.frameCount && p.frame != null) {
+            callbacks.onProgress({
+              label: `Export frame ${p.frame} of ${p.frameCount}`,
+              fraction: p.ratio,
+              noteName: '',
+            });
+          }
+          overrides.onProgress?.(p);
+        },
+      });
+      presentDownload(result);
+      setStatus(
+        `Done — your ${result.mimeType.includes('mp4') ? 'MP4' : 'WebM'} is ready to download and post.`,
+      );
+      return result;
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        setStatus('Export cancelled.');
+        throw error;
+      }
+      const message = error instanceof Error ? error.message : 'Export failed.';
+      setStatus(message);
+      throw error;
+    } finally {
+      exporting = false;
+      exportAbort = null;
+      canvas.width = STAGE_WIDTH;
+      canvas.height = STAGE_HEIGHT;
+      updateProgress();
+      updateTransport();
+    }
   }
 
   function startExport(): void {
-    const mimeType = pickMimeType();
-    if (!mimeType || typeof canvas.captureStream !== 'function') {
-      setStatus(
-        'This browser cannot record canvas video (MediaRecorder unavailable). Try Chrome, Edge or Safari.',
-      );
-      return;
-    }
-
-    ensureAudio();
-    const audioStream = synth.audioStream;
-    if (!audioStream) {
-      setStatus('Audio could not start, so export cannot include sound. Tap Play once, then try again.');
-      return;
-    }
-
-    canvas.width = 1080;
-    canvas.height = 1920;
-
-    const videoStream = canvas.captureStream(60);
-    const combined = new MediaStream([
-      ...videoStream.getVideoTracks(),
-      ...audioStream.getAudioTracks(),
-    ]);
-
-    recordedChunks = [];
-    exportMimeType = mimeType;
-    recorder = new MediaRecorder(combined, {
-      mimeType,
-      videoBitsPerSecond: 12_000_000,
-      audioBitsPerSecond: 192_000,
+    void runExport().catch(() => {
+      /* status already set */
     });
-    recorder.ondataavailable = (event) => {
-      if (event.data.size > 0) recordedChunks.push(event.data);
+  }
+
+  function cancelExport(): void {
+    exportAbort?.abort();
+  }
+
+  async function blobToBase64(blob: Blob): Promise<string> {
+    const buffer = await blob.arrayBuffer();
+    const bytes = new Uint8Array(buffer);
+    const chunk = 0x8000;
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += chunk) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+    }
+    return btoa(binary);
+  }
+
+  function loadMelody(melody: AutomationMelody): Song {
+    if (!melody.title?.trim()) {
+      throw new Error('Programmatic tunes need a non-empty title for the on-video display.');
+    }
+    if (!Array.isArray(melody.notes) || melody.notes.length === 0) {
+      throw new Error('Melody notes must be a non-empty array of MIDI numbers.');
+    }
+    const song: Song = {
+      id: `prog-${Date.now()}`,
+      title: melody.title.trim(),
+      composer: (melody.composer ?? '').trim(),
+      notes: melody.notes.map((n) => Math.round(Number(n))),
     };
-    recorder.onstop = finishExport;
-
-    exporting = true;
-    callbacks.onDownload(null);
+    songs.push(song);
+    currentSong = song;
+    callbacks.onSongsChange(songs, song.id);
+    runState = 'idle';
     resetRun();
-    runState = 'playing';
     updateTransport();
-    recorder.start(250);
-    const format = mimeType.includes('mp4') ? 'MP4' : 'WebM';
-    setStatus(`Recording at 1080×1920 (${format}) — playing the full song. Keep this tab in front…`);
+    return song;
   }
 
-  function stopExport(): void {
-    if (recorder && recorder.state !== 'inactive') recorder.stop();
-  }
+  async function exportVideo(
+    request: AutomationExportRequest = {},
+  ): Promise<AutomationExportResponse> {
+    if (request.melody) loadMelody(request.melody);
+    if (request.style) setStyle(request.style, request.seed);
+    else if (request.seed !== undefined) setSeed(request.seed);
 
-  function finishExport(): void {
-    const wasCancelled = recordedChunks.length === 0;
-    exporting = false;
-    recorder = null;
-    canvas.width = STAGE_WIDTH;
-    canvas.height = STAGE_HEIGHT;
-    updateTransport();
-
-    if (wasCancelled) {
-      setStatus('Export cancelled.');
-      return;
-    }
-
-    const blob = new Blob(recordedChunks, { type: exportMimeType });
-    const extension = exportMimeType.includes('mp4') ? 'mp4' : 'webm';
-    const safeTitle = currentSong.title
-      .normalize('NFD')
-      .replace(/[̀-ͯ]/g, '')
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '');
-    const url = URL.createObjectURL(blob);
-    callbacks.onDownload({
-      url,
-      filename: `bounce-reel-${currentFactory.id}-${safeTitle || 'song'}.${extension}`,
-      meta: `${extension.toUpperCase()} · 1080×1920 · ${(blob.size / 1_048_576).toFixed(1)} MB`,
-    });
-    setStatus('Done — your video is ready to download and post.');
+    const result = await runExport(request);
+    const objectUrl = URL.createObjectURL(result.blob);
+    return {
+      blob: result.blob,
+      filename: result.filename,
+      mimeType: result.mimeType,
+      width: result.width,
+      height: result.height,
+      fps: result.fps,
+      duration: result.duration,
+      videoCodec: result.videoCodec,
+      audioCodec: result.audioCodec,
+      styleId: result.styleId,
+      seed: result.seed,
+      notes: result.notes.map((n) => ({
+        time: n.time,
+        midi: n.midi,
+        velocity: n.velocity,
+        frameIndex: n.frameIndex,
+      })),
+      base64: await blobToBase64(result.blob),
+      objectUrl,
+    };
   }
 
   function setStyle(id: string, nextSeed?: number): void {
@@ -472,11 +606,7 @@ export function createBounceEngine(
       startPlaying();
     },
     startExport,
-    cancelExport: () => {
-      recordedChunks = [];
-      runState = 'paused';
-      stopExport();
-    },
+    cancelExport,
     selectSong: (id: string) => {
       const song = songs.find((s) => s.id === id);
       if (!song) return;
@@ -493,7 +623,7 @@ export function createBounceEngine(
         const song: Song = {
           id: `midi-${Date.now()}`,
           title: parsed.title,
-          composer: 'Uploaded MIDI',
+          composer: parsed.composer,
           notes: parsed.notes,
         };
         songs.push(song);
@@ -514,21 +644,17 @@ export function createBounceEngine(
         );
       }
     },
+    loadMelody,
     setStyle,
     setStyleParam,
     setSeed,
     unlockMusic,
     notifySettingsChanged,
+    exportVideo,
     dispose: () => {
       disposed = true;
       cancelAnimationFrame(raf);
-      if (recorder && recorder.state !== 'inactive') {
-        try {
-          recorder.stop();
-        } catch {
-          /* ignore */
-        }
-      }
+      exportAbort?.abort();
     },
     getSnapshot: () => ({
       runState,
@@ -536,22 +662,67 @@ export function createBounceEngine(
       style: currentFactory.id,
       seed: settings().seed,
       simTime,
+      song: { id: currentSong.id, title: currentSong.title, composer: currentSong.composer },
       progress: scene.progress?.() ?? null,
       finished: scene.isFinished(),
       canvas: { width: canvas.width, height: canvas.height },
-      mimeType: pickMimeType(),
     }),
   };
 
-  (window as unknown as { __bounceReel: unknown }).__bounceReel = {
+  (window as unknown as { __bounceReel: Record<string, unknown> }).__bounceReel = {
+    ...api,
     snapshot: () => api.getSnapshot(),
     play: () => startPlaying(),
     restart: () => {
       resetRun();
       startPlaying();
     },
-    setStyle: (id: string, nextSeed?: number) => setStyle(id, nextSeed),
   };
+
+  if (query.get('export') === '1') {
+    const titleOverride = query.get('title');
+    void (async () => {
+      try {
+        const result = await runExport(
+          titleOverride
+            ? {
+                melody: {
+                  title: titleOverride,
+                  composer: currentSong.composer,
+                  notes: [...currentSong.notes],
+                },
+              }
+            : undefined,
+        );
+        (
+          window as unknown as { __bounceReelLastExport?: AutomationExportResponse }
+        ).__bounceReelLastExport = {
+          blob: result.blob,
+          filename: result.filename,
+          mimeType: result.mimeType,
+          width: result.width,
+          height: result.height,
+          fps: result.fps,
+          duration: result.duration,
+          videoCodec: result.videoCodec,
+          audioCodec: result.audioCodec,
+          styleId: result.styleId,
+          seed: result.seed,
+          notes: result.notes.map((n) => ({
+            time: n.time,
+            midi: n.midi,
+            velocity: n.velocity,
+            frameIndex: n.frameIndex,
+          })),
+          base64: await blobToBase64(result.blob),
+          objectUrl: URL.createObjectURL(result.blob),
+        };
+        document.documentElement.dataset.exportReady = '1';
+      } catch {
+        document.documentElement.dataset.exportReady = 'error';
+      }
+    })();
+  }
 
   return api;
 }

@@ -627,10 +627,12 @@ export default function App() {
           >
             <h2 className="deck-title">Export</h2>
             <p className="hint">
-              Export replays the whole song from the start and records it at 1080×1920 with sound.
-              Format depends on your browser: Safari usually gives MP4, Chrome/Edge usually give
-              WebM — both upload fine to TikTok, Reels and Shorts. Keep this tab in front while it
-              records; it takes as long as the song does.
+              Deterministic offline 1080×1920 encode for the active style: fixed-timestep physics,
+              each sound event scheduled at its exact sim time, then WebCodecs (H.264+AAC MP4 when
+              available, otherwise VP9+Opus WebM). Usually faster than real time. Background music
+              stays out. Automation:{' '}
+              <code>window.__bounceReel.exportVideo({'{'} style, seed, melody, … {'}'})</code> or{' '}
+              <code>?export=1&amp;style=grow&amp;seed=42</code>.
             </p>
           </SpotlightCard>
         </section>

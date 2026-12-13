@@ -93,7 +93,13 @@ export function flattenTracks(tracks: readonly RawTrack[]): number[] {
 }
 
 export interface ParsedMidiSong {
+  /** Display title for the stage / export (never a generic placeholder). */
   title: string;
+  /**
+   * Optional subtitle. Empty when the file has no composer/author metadata —
+   * callers should not invent "Uploaded MIDI".
+   */
+  composer: string;
   notes: number[];
   trackCount: number;
   /** Notes in the chosen melody track before chord flattening. */
@@ -118,10 +124,15 @@ export function parseMidiFile(data: ArrayBuffer, fileName: string): ParsedMidiSo
   const title =
     midi.name?.trim() ||
     melody?.name?.trim() ||
-    fileName.replace(/\.(mid|midi)$/i, '');
+    fileName.replace(/\.(mid|midi)$/i, '') ||
+    'Untitled MIDI';
+
+  const header = midi.header as unknown as { composer?: string; author?: string };
+  const composer = (header.composer ?? header.author ?? '').trim();
 
   return {
     title,
+    composer,
     notes,
     trackCount: tracks.filter((t) => t.notes.length > 0).length,
     sourceNoteCount: melody?.notes.length ?? 0,
