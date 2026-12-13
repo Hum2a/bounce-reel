@@ -64,11 +64,12 @@ npm run deploy
   paused, or finished; it fades out during play and is kept out of
   exported videos. Toggle it under Look & sound. Credits in
   `AUDIO_CREDITS.md`.
-- **Controls**: play/pause/restart, song picker + MIDI upload, gravity,
-  ball speed, bounciness, circle size, shrinking-circle toggle (circle
-  slowly shrinks so bounces accelerate; resets each run), ball colour,
-  trail toggle/length, background theme (Midnight dark / Paper light /
-  Sunset colourful), impact flash toggle, note x of y progress.
+- **Controls**: play/pause/restart, registry-driven style gallery +
+  per-style params + seed, song picker + MIDI upload, gravity, ball
+  speed, bounciness, circle size, shrinking-circle toggle (circle slowly
+  shrinks so bounces accelerate; resets each run), ball colour, trail
+  toggle/length, background theme (Midnight dark / Paper light / Sunset
+  colourful), impact flash toggle, note x of y progress.
 - **Export**: replays the song from the start while recording canvas +
   audio via `MediaRecorder` (`canvas.captureStream` + WebAudio stream
   destination), through the last note plus a short tail, then offers a
@@ -78,9 +79,13 @@ npm run deploy
 
 ## Stack
 
-Vite + TypeScript, vanilla (no framework — it's one canvas plus controls,
-so React would be dead weight). Physics, note sequencing and MIDI
-flattening are pure modules with Vitest unit tests.
+Vite + TypeScript + React for the site chrome. Pluggable scene styles live
+in `src/styles/` (registry). The bouncing-ball runtime (StyleScene loop,
+Web Audio, MediaRecorder export) lives in `src/engine/bounceEngine.ts`
+and stays framework-agnostic. UI motion uses adapted
+[React Bits](https://reactbits.dev) components (see `REACT_BITS_CREDIT.md`).
+Physics, note sequencing and MIDI flattening are pure modules with Vitest
+unit tests.
 
 ## Known limitations
 
