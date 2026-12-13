@@ -57,9 +57,11 @@ export function drawTitle(
   ctx.fillStyle = theme.text;
   ctx.font = '700 34px Inter, system-ui, sans-serif';
   ctx.fillText(title, STAGE_WIDTH / 2, 108, STAGE_WIDTH - 60);
-  ctx.fillStyle = theme.subtext;
-  ctx.font = '400 21px Inter, system-ui, sans-serif';
-  ctx.fillText(subtitle, STAGE_WIDTH / 2, 142, STAGE_WIDTH - 60);
+  if (subtitle.trim()) {
+    ctx.fillStyle = theme.subtext;
+    ctx.font = '400 21px Inter, system-ui, sans-serif';
+    ctx.fillText(subtitle, STAGE_WIDTH / 2, 142, STAGE_WIDTH - 60);
+  }
 }
 
 export function drawRing(

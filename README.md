@@ -70,35 +70,56 @@ npm run deploy
   shrinks so bounces accelerate; resets each run), ball colour, trail
   toggle/length, background theme (Midnight dark / Paper light / Sunset
   colourful), impact flash toggle, note x of y progress.
-- **Export**: replays the song from the start while recording canvas +
-  audio via `MediaRecorder` (`canvas.captureStream` + WebAudio stream
-  destination), through the last note plus a short tail, then offers a
-  download. Format depends on the browser — Safari usually records MP4,
-  Chrome/Edge usually WebM (newer Chrome supports MP4). Keep the tab in
-  front while it records; it takes as long as the song does.
+- **Export**: deterministic offline video (1080×1920) for **every**
+  registered style. `src/export/` steps the active `StyleScene` at a fixed
+  1/240 s timestep, schedules each `SoundEvent` on an `OfflineAudioContext`
+  at its exact sim time, paints via `scene.draw`, and encodes with WebCodecs
+  via [Mediabunny](https://mediabunny.dev/). Prefers **H.264 + AAC → MP4**;
+  falls back to **VP9 + Opus → WebM** when AAC is unavailable. Usually
+  faster than real time. Background music stays out.
+
+## Headless / automation export
+
+```js
+const result = await window.__bounceReel.exportVideo({
+  style: 'grow',
+  seed: 42,
+  styleParams: { variant: 'ball', growth: 5 },
+  melody: {
+    title: 'Test Arpeggio',
+    composer: 'Automation',
+    notes: [60, 64, 67, 72, 67, 64],
+  },
+  onProgress: ({ phase, ratio, message }) => console.log(phase, ratio, message),
+});
+// result.blob / result.base64 / result.notes / result.styleId / result.seed
+```
+
+Or `?export=1&style=ring-escape&seed=7`. When finished,
+`document.documentElement.dataset.exportReady === '1'` and
+`window.__bounceReelLastExport` holds the payload.
 
 ## Stack
 
 Vite + TypeScript + React for the site chrome. Pluggable scene styles live
-in `src/styles/` (registry). The bouncing-ball runtime (StyleScene loop,
-Web Audio, MediaRecorder export) lives in `src/engine/bounceEngine.ts`
-and stays framework-agnostic. UI motion uses adapted
+in `src/styles/` (registry). The bouncing-ball runtime lives in
+`src/engine/bounceEngine.ts`; deterministic export lives in `src/export/` —
+both stay framework-agnostic. UI motion uses adapted
 [React Bits](https://reactbits.dev) components (see `REACT_BITS_CREDIT.md`).
-Physics, note sequencing and MIDI flattening are pure modules with Vitest
-unit tests.
+Physics, sequencing, MIDI flattening, and style timelines are pure Vitest
+units.
 
 ## Known limitations
 
-- Export is real-time: a 30-second song takes 30 seconds to record, and
-  backgrounding the tab can stutter the recording.
+- Export needs WebCodecs (H.264+AAC or VP9+Opus). No MediaRecorder fallback.
 - MIDI flattening is deliberately simple: one melody line, top note of
   each chord, no rests or held-note timing (bounces set the tempo).
 - Very long MIDI files make very long videos; there's no trim control yet.
+- `includeBackgroundMusic: true` is rejected for now.
 
 ## V2 ideas
 
-- Offline/faster-than-real-time export (WebCodecs) so long songs don't
-  take minutes, with guaranteed MP4.
+- Optional background music mix-in for exports when explicitly enabled.
 - Note-length-aware bounce timing (rests and long notes shape the rhythm).
 - Multiple balls / harmony ball for chords instead of flattening.
 - Custom text overlay, watermark toggle, more themes and ball skins.
