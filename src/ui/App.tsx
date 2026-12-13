@@ -92,6 +92,7 @@ export default function App() {
   const [noteName, setNoteName] = useState('');
   const [status, setStatus] = useState('');
   const [download, setDownload] = useState<DownloadInfo | null>(null);
+  const [auditioning, setAuditioning] = useState(false);
   const [activeFactory, setActiveFactory] = useState<StyleFactory>(() =>
     styleRegistry.get(styleRegistry.defaultId()),
   );
@@ -141,6 +142,7 @@ export default function App() {
         setSongs(list);
         setSongId(selectedId);
       },
+      onAudition: setAuditioning,
       onStyleChange: (factory, params, seed) => {
         setActiveFactory(factory);
         setSettings((prev) => {
@@ -427,29 +429,53 @@ export default function App() {
             grain={0.08}
           >
             <h2 className="deck-title">Song</h2>
-            <label className="field">
-              <span>Tune</span>
-              <select
-                value={songId}
-                onPointerDown={unlockOnce}
-                onChange={(e) => {
-                  unlockOnce();
-                  const id = e.target.value;
-                  setSongId(id);
-                  engineRef.current?.selectSong(id);
-                }}
-              >
-                {songGroups.map(([group, list]) => (
-                  <optgroup key={group} label={group}>
-                    {list.map((song) => (
-                      <option key={song.id} value={song.id}>
-                        {song.title} ({song.notes.length} notes)
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
-            </label>
+            <div className="field">
+              <label htmlFor="tune-select">Tune</label>
+              <div className="tune-row">
+                <select
+                  id="tune-select"
+                  value={songId}
+                  onPointerDown={unlockOnce}
+                  onChange={(e) => {
+                    unlockOnce();
+                    const id = e.target.value;
+                    setSongId(id);
+                    engineRef.current?.selectSong(id);
+                  }}
+                >
+                  {songGroups.map(([group, list]) => (
+                    <optgroup key={group} label={group}>
+                      {list.map((song) => (
+                        <option key={song.id} value={song.id}>
+                          {song.title} ({song.notes.length} notes)
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className={`btn audition-btn${auditioning ? ' is-playing' : ''}`}
+                  aria-pressed={auditioning}
+                  disabled={exporting}
+                  title="Play this tune's notes at the tempo it was transcribed at"
+                  onPointerDown={unlockOnce}
+                  onClick={() => {
+                    if (auditioning) {
+                      engineRef.current?.stopAudition();
+                      return;
+                    }
+                    const song = songs.find((s) => s.id === songId);
+                    if (!song) return;
+                    unlockOnce();
+                    engineRef.current?.auditionSong(song);
+                  }}
+                >
+                  <span aria-hidden="true">{auditioning ? '■' : '▶'}</span>
+                  {auditioning ? 'Stop' : 'Hear it'}
+                </button>
+              </div>
+            </div>
             <label className="field">
               <span>Or upload a MIDI file (.mid)</span>
               <input
@@ -466,8 +492,10 @@ export default function App() {
               />
             </label>
             <p className="hint">
-              MIDI chords are flattened to their top note, so one bounce always plays one note.
-              Bounces set the tempo, not the file.
+              <strong>Hear it</strong> plays this tune&rsquo;s notes at the tempo they were
+              transcribed at, so you can check a track before bouncing. MIDI chords are flattened
+              to their top note, so one bounce always plays one note — bounces set the tempo, not
+              the file.
             </p>
           </SpotlightCard>
 

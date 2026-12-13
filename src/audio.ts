@@ -17,7 +17,8 @@ export const PIANO_NOTE_DURATION = 1.7;
 
 /**
  * Schedule one piano note onto any AudioContext / OfflineAudioContext.
- * `when` is an absolute context time in seconds.
+ * `when` is an absolute context time in seconds. `release` shortens the
+ * decay tail so fast audition passages stay legible instead of blurring.
  */
 export function schedulePianoNote(
   ctx: BaseAudioContext,
@@ -25,6 +26,7 @@ export function schedulePianoNote(
   midi: number,
   velocity = 0.8,
   when = 0,
+  release = 1.6,
 ): void {
   const frequency = midiToFrequency(midi);
   const v = Math.min(1, Math.max(0.05, velocity));
@@ -37,10 +39,11 @@ export function schedulePianoNote(
 
   const gain = ctx.createGain();
   const peak = 0.12 + v * 0.5;
+  const ring = Math.min(PIANO_NOTE_DURATION, Math.max(0.12, release));
   gain.gain.setValueAtTime(0, when);
   gain.gain.linearRampToValueAtTime(peak, when + 0.005);
-  gain.gain.exponentialRampToValueAtTime(peak * 0.35, when + 0.18);
-  gain.gain.exponentialRampToValueAtTime(0.0001, when + 1.6);
+  gain.gain.exponentialRampToValueAtTime(peak * 0.35, when + Math.min(0.18, ring * 0.5));
+  gain.gain.exponentialRampToValueAtTime(0.0001, when + ring);
   gain.connect(filter);
 
   const harmonics: Array<[number, number, OscillatorType]> = [
@@ -57,7 +60,7 @@ export function schedulePianoNote(
     oscGain.gain.value = level;
     osc.connect(oscGain).connect(gain);
     osc.start(when);
-    osc.stop(when + PIANO_NOTE_DURATION);
+    osc.stop(when + ring + 0.1);
   }
 }
 
@@ -169,5 +172,39 @@ export class PianoSynth {
     const ctx = this.ensureContext();
     if (!this.master) return;
     schedulePianoNote(ctx, this.master, midi, velocity, ctx.currentTime);
+  }
+
+  /** Current audio-clock time, or 0 before the context exists. */
+  get currentTime(): number {
+    return this.ctx?.currentTime ?? 0;
+  }
+
+  /**
+   * A gain node feeding the piano master, for passages that need to be
+   * silenced early (song auditions). Disconnect it to stop everything
+   * that was scheduled through it. Honours volume and mute.
+   */
+  createNoteBus(): GainNode | null {
+    const ctx = this.ensureContext();
+    if (!this.master) return null;
+    const bus = ctx.createGain();
+    bus.connect(this.master);
+    return bus;
+  }
+
+  /**
+   * Schedule one note at an absolute context time on an optional bus.
+   * Used by auditions, which lay out a whole phrase up front.
+   */
+  scheduleNote(
+    midi: number,
+    velocity: number,
+    when: number,
+    options: { bus?: AudioNode | null; release?: number } = {},
+  ): void {
+    const ctx = this.ensureContext();
+    const target = options.bus ?? this.master;
+    if (!target) return;
+    schedulePianoNote(ctx, target, midi, velocity, when, options.release);
   }
 }

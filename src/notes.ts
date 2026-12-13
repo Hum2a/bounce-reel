@@ -1,7 +1,9 @@
 /**
  * Note sequencing: one wall impact = the next note of the song.
- * Notes are MIDI numbers (60 = middle C). Bounces drive timing,
- * so sequences carry no durations.
+ * Notes are MIDI numbers (60 = middle C). Bounces drive timing while
+ * playing, so the bounce engine ignores durations; `startsMs` and
+ * `durationsMs` only exist so the tune can be auditioned at the tempo
+ * it was transcribed from.
  */
 
 import { PERSONA_SONGS } from './persona-songs';
@@ -13,6 +15,10 @@ export interface Song {
   /** Optional picker group; songs without one fall under "Built-in tunes". */
   group?: string;
   notes: number[];
+  /** Onset of each note in ms from the excerpt start (optional). */
+  startsMs?: number[];
+  /** How long each note was held in the source, in ms (optional). */
+  durationsMs?: number[];
 }
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];

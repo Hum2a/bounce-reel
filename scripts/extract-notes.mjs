@@ -330,10 +330,15 @@ for (let i = 0; i < tracks.length; i++) {
     // engine cares about pitch class and contour, not register, and this
     // removes bass/harmonic octave jumps from the tracker.
     const pitchClass = (m) => ((m % 12) + 12) % 12;
+    const frameMs = analysis.frameSec * 1000;
+    const windowOrigin = segs[0].start;
     let previous = 60 + pitchClass(segs[0].midi);
-    const raw = [previous];
-    for (let k = 1; k < segs.length; k++) {
-      const pc = pitchClass(segs[k].midi);
+    const notes = [];
+    const startsMs = [];
+    const durationsMs = [];
+    for (let k = 0; k < segs.length; k++) {
+      const seg = segs[k];
+      const pc = pitchClass(seg.midi);
       let best = previous, bestDistance = Infinity;
       for (let octave = 3; octave <= 6; octave++) {
         const candidate = pc + octave * 12;
@@ -341,19 +346,37 @@ for (let i = 0; i < tracks.length; i++) {
         const distance = Math.abs(candidate - previous);
         if (distance < bestDistance) { bestDistance = distance; best = candidate; }
       }
-      raw.push(best);
+      const startMs = Math.round((seg.start - windowOrigin) * frameMs);
+      const lengthMs = Math.max(1, Math.round((seg.end - seg.start + 1) * frameMs));
+      const last = notes.length - 1;
+      if (last >= 0 && notes[last] === best) {
+        // Same pitch as the previous note: hold it instead of retriggering.
+        durationsMs[last] = Math.max(durationsMs[last], startMs + lengthMs - startsMs[last]);
+      } else {
+        notes.push(best);
+        startsMs.push(startMs);
+        durationsMs.push(lengthMs);
+      }
       previous = best;
     }
-    const notes = raw.filter((n, k) => k === 0 || n !== raw[k - 1]);
 
     results.push({
       ...meta,
       notes,
+      startsMs,
+      durationsMs,
       durationSec: Math.round(analysis.durationSec * 10) / 10,
       avgSegmentSec: Math.round(analysis.avgDur * analysis.frameSec * 1000) / 1000,
       voicedRatio: Math.round(analysis.voiced * 100) / 100,
       windowStartSec: Math.round(segs[0].start * analysis.frameSec * 10) / 10,
     });
+    console.log(
+      `  [${i + 1}/${tracks.length}] ${meta.album} - ${meta.title}: ${notes.length} notes, ` +
+        `starts ${results[results.length - 1].windowStartSec}s, ` +
+        `spans ${(startsMs[startsMs.length - 1] / 1000).toFixed(1)}s, ` +
+        `voiced ${Math.round(analysis.voiced * 100)}% ` +
+        `(${((Date.now() - started) / 1000).toFixed(1)}s)`,
+    );
     console.log(
       `  [${i + 1}/${tracks.length}] ${meta.album} - ${meta.title}: ${notes.length} notes, ` +
         `starts ${results[results.length - 1].windowStartSec}s, voiced ${Math.round(analysis.voiced * 100)}% ` +
@@ -384,6 +407,8 @@ for (const track of results) {
   lines.push(`    composer: '${esc(track.album)}',`);
   lines.push(`    group: 'Persona 5',`);
   lines.push(`    notes: [${track.notes.join(', ')}],`);
+  lines.push(`    startsMs: [${track.startsMs.join(', ')}],`);
+  lines.push(`    durationsMs: [${track.durationsMs.join(', ')}],`);
   lines.push('  },');
 }
 lines.push('];', '');

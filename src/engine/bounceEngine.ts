@@ -6,6 +6,7 @@ import { STAGE_HEIGHT, STAGE_WIDTH } from '../physics';
 import { BUILT_IN_SONGS, midiToName, type Song } from '../notes';
 import { parseMidiFile } from '../midi';
 import { PianoSynth } from '../audio';
+import { playAudition, type AuditionHandle } from '../preview';
 import {
   BackgroundMusic,
   loadMusicEnabled,
@@ -64,6 +65,8 @@ export interface BounceEngineCallbacks {
   onDownload: (info: DownloadInfo | null) => void;
   onSongsChange: (songs: Song[], selectedId: string) => void;
   onStyleChange: (factory: StyleFactory, params: Record<string, unknown>, seed: number) => void;
+  /** Tune audition (original-tempo preview) started or stopped. */
+  onAudition: (playing: boolean) => void;
 }
 
 export interface AutomationMelody {
@@ -115,6 +118,9 @@ export interface BounceEngine {
   startExport: () => void;
   cancelExport: () => void;
   selectSong: (id: string) => void;
+  /** Play the song's notes at the transcribed tempo (audition). */
+  auditionSong: (song: Song) => void;
+  stopAudition: () => void;
   loadMidiFile: (file: File) => Promise<void>;
   loadMelody: (melody: AutomationMelody) => Song;
   setStyle: (id: string, nextSeed?: number) => void;
@@ -247,7 +253,41 @@ export function createBounceEngine(
     updateProgress();
   }
 
+  let audition: AuditionHandle | null = null;
+
+  /** Stop any running audition. Safe to call at any time. */
+  function stopAudition(): void {
+    audition?.stop();
+  }
+
+  /**
+   * Play the song's notes at the tempo they were transcribed from. This is
+   * a listening aid only — the bounce engine ignores timings entirely.
+   */
+  function auditionSong(song: Song): void {
+    stopAudition();
+    if (song.notes.length === 0) {
+      callbacks.onAudition(false);
+      return;
+    }
+    ensureAudio();
+    // Duck the idle groove so the melody being judged is the only thing playing.
+    music.sync('playing', exporting);
+    const token: { handle: AuditionHandle | null } = { handle: null };
+    token.handle = playAudition(synth, song, {
+      onEnd: () => {
+        if (audition !== token.handle) return;
+        audition = null;
+        music.sync(runState, exporting);
+        callbacks.onAudition(false);
+      },
+    });
+    audition = token.handle;
+    callbacks.onAudition(true);
+  }
+
   function startPlaying(): void {
+    stopAudition();
     ensureAudio();
     if (runState === 'finished' || runState === 'idle') resetRun();
     runState = 'playing';
@@ -412,7 +452,20 @@ export function createBounceEngine(
     }
   }
 
+  function selectSongById(id: string): void {
+    stopAudition();
+    const song = songs.find((s) => s.id === id);
+    if (!song) return;
+    currentSong = song;
+    runState = 'idle';
+    resetRun();
+    updateTransport();
+    setStatus(`${song.title}: ${song.notes.length} notes, one per bounce.`);
+    music.sync(runState, exporting);
+  }
+
   function startExport(): void {
+    stopAudition();
     void runExport().catch(() => {
       /* status already set */
     });
@@ -449,6 +502,7 @@ export function createBounceEngine(
     };
     songs.push(song);
     currentSong = song;
+    stopAudition();
     callbacks.onSongsChange(songs, song.id);
     runState = 'idle';
     resetRun();
@@ -608,16 +662,9 @@ export function createBounceEngine(
     },
     startExport,
     cancelExport,
-    selectSong: (id: string) => {
-      const song = songs.find((s) => s.id === id);
-      if (!song) return;
-      currentSong = song;
-      runState = 'idle';
-      resetRun();
-      updateTransport();
-      setStatus(`${song.title}: ${song.notes.length} notes, one per bounce.`);
-      music.sync(runState, exporting);
-    },
+    selectSong: selectSongById,
+    auditionSong,
+    stopAudition,
     loadMidiFile: async (file: File) => {
       try {
         const parsed = parseMidiFile(await file.arrayBuffer(), file.name);
@@ -654,6 +701,7 @@ export function createBounceEngine(
     notifySettingsChanged,
     exportVideo,
     dispose: () => {
+      stopAudition();
       disposed = true;
       cancelAnimationFrame(raf);
       exportAbort?.abort();
