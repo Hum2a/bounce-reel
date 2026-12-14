@@ -1,5 +1,7 @@
-node_modules/
+.dev.vars
 dist/
 *.local
+node_modules/
+tmp-export-verify/
+out/
 .wrangler
-.dev.vars

@@ -18,8 +18,12 @@ export interface CircleState {
 }
 
 export interface PhysicsParams {
-  /** px/s^2, pulling the ball down. */
+  /** px/s^2, pulling the ball down (used when gravityX/Y are omitted). */
   gravity: number;
+  /** Optional gravity X component in px/s^2. When set with gravityY, overrides `gravity`. */
+  gravityX?: number;
+  /** Optional gravity Y component in px/s^2. When set with gravityX, overrides `gravity`. */
+  gravityY?: number;
   /** Restitution on wall impact, 0..1. */
   bounciness: number;
   /** Target cruising speed in px/s; impacts nudge speed back towards it. */
@@ -82,7 +86,10 @@ export function stepPhysics(
     );
   }
 
-  ball.vy += params.gravity * dt;
+  const gx = params.gravityX ?? 0;
+  const gy = params.gravityY ?? params.gravity;
+  ball.vx += gx * dt;
+  ball.vy += gy * dt;
   ball.x += ball.vx * dt;
   ball.y += ball.vy * dt;
 

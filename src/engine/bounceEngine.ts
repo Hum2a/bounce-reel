@@ -1,0 +1,874 @@
+/**
+ * Framework-agnostic Bounce Reel runtime: StyleScene loop, audio, and
+ * deterministic offline export. The React shell owns chrome; this owns the stage.
+ */
+import { STAGE_HEIGHT, STAGE_WIDTH } from '../physics';
+import {
+  BUILT_IN_SONGS,
+  defaultSong,
+  listSongs,
+  midiToName,
+  requireSongById,
+  type ListSongsOptions,
+  type Song,
+  type SongCatalogueEntry,
+} from '../notes';
+import { parseMidiFile } from '../midi';
+import { PianoSynth } from '../audio';
+import { playAudition, type AuditionHandle } from '../preview';
+import {
+  BackgroundMusic,
+  loadMusicEnabled,
+  type RunState,
+} from '../music';
+import { BACKGROUND_THEMES, THEMES } from '../themes';
+import {
+  defaultStyleParams,
+  styleRegistry,
+  type SharedPhysics,
+  type StyleFactory,
+  type StyleParam,
+  type StyleScene,
+} from '../styles';
+import {
+  PHYSICS_SUBSTEP,
+  exportStyleVideo,
+  type ExportProgress,
+  type StyleExportResult,
+} from '../export';
+
+export interface BounceSettings {
+  gravity: number;
+  speed: number;
+  bounciness: number;
+  circleSize: number;
+  shrinking: boolean;
+  theme: string;
+  ballColour: string;
+  trail: boolean;
+  trailLength: number;
+  flash: boolean;
+  volume: number;
+  mute: boolean;
+  music: boolean;
+  styleId: string;
+  styleParams: Record<string, unknown>;
+  seed: number;
+}
+
+export interface DownloadInfo {
+  url: string;
+  filename: string;
+  meta: string;
+}
+
+export interface ProgressInfo {
+  label: string;
+  fraction: number;
+  noteName: string;
+}
+
+export interface BounceEngineCallbacks {
+  onProgress: (info: ProgressInfo) => void;
+  onStatus: (message: string) => void;
+  onTransport: (state: { runState: RunState; exporting: boolean }) => void;
+  onDownload: (info: DownloadInfo | null) => void;
+  onSongsChange: (songs: Song[], selectedId: string) => void;
+  onStyleChange: (factory: StyleFactory, params: Record<string, unknown>, seed: number) => void;
+  /** Tune audition (original-tempo preview) started or stopped. */
+  onAudition: (playing: boolean) => void;
+}
+
+export interface AutomationMelody {
+  title: string;
+  composer?: string;
+  notes: number[];
+}
+
+export interface AutomationExportRequest {
+  style?: string;
+  seed?: number;
+  /** Built-in song id (e.g. 'canon', 'mountain-king'). Preferred over copying notes. */
+  song?: string;
+  melody?: AutomationMelody;
+  styleParams?: Record<string, unknown>;
+  gravity?: number;
+  speed?: number;
+  bounciness?: number;
+  circleSize?: number;
+  shrinking?: boolean;
+  theme?: string;
+  ballColour?: string;
+  trail?: boolean;
+  trailLength?: number;
+  flash?: boolean;
+  volume?: number;
+  includeBackgroundMusic?: boolean;
+  onProgress?: (progress: ExportProgress) => void;
+}
+
+export interface AutomationExportResponse {
+  blob: Blob;
+  filename: string;
+  mimeType: 'video/mp4' | 'video/webm';
+  width: number;
+  height: number;
+  fps: number;
+  duration: number;
+  videoCodec: string;
+  audioCodec: string;
+  styleId: string;
+  seed: number;
+  songId: string;
+  songTitle: string;
+  licence: Song['licence'];
+  safeToPost: boolean;
+  notes: Array<{ time: number; midi?: number; velocity: number; frameIndex: number }>;
+  base64: string;
+  objectUrl: string;
+}
+
+export interface StyleCatalogueEntry {
+  id: string;
+  title: string;
+  description: string;
+  params: StyleParam[];
+}
+
+export interface ThemeCatalogueEntry {
+  id: string;
+  label: string;
+  blurb: string;
+}
+
+export interface BounceEngine {
+  playToggle: () => void;
+  restart: () => void;
+  startExport: () => void;
+  cancelExport: () => void;
+  selectSong: (id: string) => void;
+  /** Play the song's notes at the transcribed tempo (audition). */
+  auditionSong: (song: Song) => void;
+  stopAudition: () => void;
+  loadMidiFile: (file: File) => Promise<void>;
+  loadMelody: (melody: AutomationMelody) => Song;
+  setStyle: (id: string, nextSeed?: number) => void;
+  setStyleParam: (key: string, value: unknown) => void;
+  setSeed: (seed: number) => void;
+  unlockMusic: () => void;
+  notifySettingsChanged: () => void;
+  exportVideo: (request?: AutomationExportRequest) => Promise<AutomationExportResponse>;
+  listSongs: (options?: ListSongsOptions) => SongCatalogueEntry[];
+  listStyles: () => StyleCatalogueEntry[];
+  listThemes: () => ThemeCatalogueEntry[];
+  dispose: () => void;
+  getSnapshot: () => unknown;
+}
+
+export function createDefaultSettings(): BounceSettings {
+  const factory = styleRegistry.get(styleRegistry.defaultId());
+  return {
+    gravity: 900,
+    speed: 620,
+    bounciness: 0.96,
+    circleSize: 216,
+    shrinking: false,
+    theme: 'dark',
+    ballColour: '#ffd166',
+    trail: true,
+    trailLength: 38,
+    flash: true,
+    volume: 0.8,
+    mute: false,
+    music: true,
+    styleId: factory.id,
+    styleParams: defaultStyleParams(factory),
+    seed: 1,
+  };
+}
+
+export const DEFAULT_SETTINGS: BounceSettings = createDefaultSettings();
+
+export function createBounceEngine(
+  canvas: HTMLCanvasElement,
+  settingsRef: { current: BounceSettings },
+  callbacks: BounceEngineCallbacks,
+): BounceEngine {
+  const ctx = canvas.getContext('2d')!;
+  const songs: Song[] = [...BUILT_IN_SONGS];
+  let currentSong: Song = defaultSong();
+
+  let currentFactory: StyleFactory = styleRegistry.get(settingsRef.current.styleId);
+  let scene: StyleScene = currentFactory.create();
+  let runState: RunState = 'idle';
+  let exporting = false;
+  let simTime = 0;
+  let lastNoteName = '';
+
+  const synth = new PianoSynth();
+  const music = new BackgroundMusic();
+  const initialMusic = loadMusicEnabled();
+  settingsRef.current = { ...settingsRef.current, music: initialMusic };
+  music.setEnabled(initialMusic);
+
+  let disposed = false;
+  let raf = 0;
+
+  function settings(): BounceSettings {
+    return settingsRef.current;
+  }
+
+  function ensureAudio(): void {
+    const audioCtx = synth.ensureContext();
+    const speakers = synth.speakersInput;
+    if (speakers) music.attach(audioCtx, speakers);
+    const s = settings();
+    synth.setVolume(s.volume);
+    synth.setMuted(s.mute);
+    music.setVolume(s.volume);
+    music.setMuted(s.mute);
+    music.setEnabled(s.music);
+    music.sync(runState, exporting);
+  }
+
+  function sharedPhysics(): SharedPhysics {
+    const s = settings();
+    return {
+      gravity: s.gravity,
+      bounciness: s.bounciness,
+      targetSpeed: s.speed,
+      circleRadius: s.circleSize,
+      shrinking: s.shrinking,
+      shrinkRate: 4.2,
+      minCircleRadius: 104,
+      ballColour: s.ballColour,
+      trail: s.trail,
+      trailLength: s.trailLength,
+      flash: s.flash,
+    };
+  }
+
+  function setStatus(message: string): void {
+    callbacks.onStatus(message);
+  }
+
+  function updateProgress(): void {
+    const prog = scene.progress?.() ?? { label: '—', fraction: 0 };
+    const note = scene.lastNoteName?.() || lastNoteName;
+    callbacks.onProgress({
+      label: prog.label || '—',
+      fraction: prog.fraction,
+      noteName: note,
+    });
+  }
+
+  function updateTransport(): void {
+    callbacks.onTransport({ runState, exporting });
+    music.sync(runState, exporting);
+  }
+
+  function emitStyleChange(): void {
+    const s = settings();
+    callbacks.onStyleChange(currentFactory, { ...s.styleParams }, s.seed);
+  }
+
+  function resetRun(): void {
+    const s = settings();
+    simTime = 0;
+    lastNoteName = '';
+    scene.reset({
+      seed: s.seed,
+      song: currentSong,
+      params: { ...s.styleParams },
+      shared: sharedPhysics(),
+    });
+    updateProgress();
+  }
+
+  let audition: AuditionHandle | null = null;
+
+  /** Stop any running audition. Safe to call at any time. */
+  function stopAudition(): void {
+    audition?.stop();
+  }
+
+  /**
+   * Play the song's notes at the tempo they were transcribed from. This is
+   * a listening aid only — the bounce engine ignores timings entirely.
+   */
+  function auditionSong(song: Song): void {
+    stopAudition();
+    if (song.notes.length === 0) {
+      callbacks.onAudition(false);
+      return;
+    }
+    ensureAudio();
+    // Duck the idle groove so the melody being judged is the only thing playing.
+    music.sync('playing', exporting);
+    const token: { handle: AuditionHandle | null } = { handle: null };
+    token.handle = playAudition(synth, song, {
+      onEnd: () => {
+        if (audition !== token.handle) return;
+        audition = null;
+        music.sync(runState, exporting);
+        callbacks.onAudition(false);
+      },
+    });
+    audition = token.handle;
+    callbacks.onAudition(true);
+  }
+
+  function startPlaying(): void {
+    stopAudition();
+    ensureAudio();
+    if (runState === 'finished' || runState === 'idle') resetRun();
+    runState = 'playing';
+    updateTransport();
+  }
+
+  function unlockMusic(): void {
+    ensureAudio();
+    music.sync(runState, exporting);
+  }
+
+  function onSoundEvents(events: ReturnType<StyleScene['step']>): void {
+    for (const ev of events) {
+      if (ev.midi === undefined) continue;
+      synth.playNote(ev.midi, ev.velocity);
+      lastNoteName = midiToName(ev.midi);
+    }
+    if (events.length > 0) updateProgress();
+  }
+
+  function drawFrame(): void {
+    const theme = THEMES[settings().theme] ?? THEMES.dark;
+    const scale = canvas.width / STAGE_WIDTH;
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    scene.draw(ctx, simTime, theme);
+  }
+
+  let lastFrame = performance.now();
+  let accumulator = 0;
+  let exportAbort: AbortController | null = null;
+
+  function frame(now: number): void {
+    if (disposed) return;
+    const dt = Math.min(0.05, (now - lastFrame) / 1000);
+    lastFrame = now;
+
+    if (runState === 'playing' && !exporting) {
+      accumulator += dt;
+      while (accumulator >= PHYSICS_SUBSTEP) {
+        const events = scene.step(PHYSICS_SUBSTEP);
+        simTime += PHYSICS_SUBSTEP;
+        onSoundEvents(events);
+        accumulator -= PHYSICS_SUBSTEP;
+      }
+      updateProgress();
+
+      if (scene.isFinished()) {
+        runState = 'finished';
+        updateTransport();
+        setStatus('Finished — play again, tweak the physics, or export the video.');
+      }
+    }
+
+    drawFrame();
+    raf = requestAnimationFrame(frame);
+  }
+
+  function presentDownload(result: StyleExportResult): void {
+    const url = URL.createObjectURL(result.blob);
+    const label = result.mimeType.includes('mp4') ? 'MP4' : 'WebM';
+    callbacks.onDownload({
+      url,
+      filename: result.filename,
+      meta:
+        `${label} · ${result.videoCodec.toUpperCase()}+${result.audioCodec.toUpperCase()} · ` +
+        `${result.width}×${result.height} · ${(result.blob.size / 1_048_576).toFixed(1)} MB`,
+    });
+  }
+
+  async function runExport(
+    overrides: Partial<AutomationExportRequest> = {},
+  ): Promise<StyleExportResult> {
+    if (exporting) throw new Error('An export is already in progress.');
+
+    exportAbort = new AbortController();
+    exporting = true;
+    callbacks.onDownload(null);
+    runState = 'paused';
+    updateTransport();
+    setStatus('Exporting 1080×1920 video (deterministic, faster than real time)…');
+
+    const s = settings();
+    const styleId = overrides.style ?? s.styleId;
+    const exportSeed = overrides.seed ?? s.seed;
+    const melody = overrides.melody;
+    let song: Song = currentSong;
+    if (overrides.song) {
+      song = requireSongById(overrides.song);
+      currentSong = song;
+      callbacks.onSongsChange(songs, song.id);
+    } else if (melody) {
+      song = {
+        id: `export-${Date.now()}`,
+        title: melody.title.trim(),
+        composer: (melody.composer ?? '').trim(),
+        notes: melody.notes.map((n) => Math.round(Number(n))),
+        licence: 'original',
+        safeToPost: true,
+      };
+    }
+
+    const shared: SharedPhysics = {
+      gravity: overrides.gravity ?? s.gravity,
+      bounciness: overrides.bounciness ?? s.bounciness,
+      targetSpeed: overrides.speed ?? s.speed,
+      circleRadius: overrides.circleSize ?? s.circleSize,
+      shrinking: overrides.shrinking ?? s.shrinking,
+      shrinkRate: 4.2,
+      minCircleRadius: 104,
+      ballColour: overrides.ballColour ?? s.ballColour,
+      trail: overrides.trail ?? s.trail,
+      trailLength: overrides.trailLength ?? s.trailLength,
+      flash: overrides.flash ?? s.flash,
+    };
+
+    const themeKey = overrides.theme ?? s.theme;
+    const theme = THEMES[themeKey] ?? THEMES.dark;
+    const params = {
+      ...defaultStyleParams(styleRegistry.get(styleId)),
+      ...s.styleParams,
+      ...overrides.styleParams,
+    };
+    const volume =
+      s.mute && overrides.volume === undefined ? 0 : (overrides.volume ?? s.volume);
+
+    try {
+      const result = await exportStyleVideo({
+        style: styleId,
+        seed: exportSeed,
+        song,
+        params,
+        shared,
+        theme,
+        volume,
+        includeBackgroundMusic: overrides.includeBackgroundMusic ?? false,
+        signal: exportAbort.signal,
+        onProgress: (p: ExportProgress) => {
+          setStatus(p.message);
+          if (p.frameCount && p.frame != null) {
+            callbacks.onProgress({
+              label: `Export frame ${p.frame} of ${p.frameCount}`,
+              fraction: p.ratio,
+              noteName: '',
+            });
+          }
+          overrides.onProgress?.(p);
+        },
+      });
+      presentDownload(result);
+      setStatus(
+        `Done — your ${result.mimeType.includes('mp4') ? 'MP4' : 'WebM'} is ready to download and post.`,
+      );
+      return result;
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') {
+        setStatus('Export cancelled.');
+        throw error;
+      }
+      const message = error instanceof Error ? error.message : 'Export failed.';
+      setStatus(message);
+      throw error;
+    } finally {
+      exporting = false;
+      exportAbort = null;
+      canvas.width = STAGE_WIDTH;
+      canvas.height = STAGE_HEIGHT;
+      updateProgress();
+      updateTransport();
+    }
+  }
+
+  function selectSongById(id: string): void {
+    stopAudition();
+    const song = songs.find((s) => s.id === id);
+    if (!song) return;
+    currentSong = song;
+    runState = 'idle';
+    resetRun();
+    updateTransport();
+    const safety = song.safeToPost ? 'safe to post' : 'personal use only — not safe to post';
+    setStatus(`${song.title}: ${song.notes.length} notes, one per bounce (${safety}).`);
+    music.sync(runState, exporting);
+  }
+
+  function startExport(): void {
+    stopAudition();
+    void runExport().catch(() => {
+      /* status already set */
+    });
+  }
+
+  function cancelExport(): void {
+    exportAbort?.abort();
+  }
+
+  async function blobToBase64(blob: Blob): Promise<string> {
+    const buffer = await blob.arrayBuffer();
+    const bytes = new Uint8Array(buffer);
+    const chunk = 0x8000;
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += chunk) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+    }
+    return btoa(binary);
+  }
+
+  function loadMelody(melody: AutomationMelody): Song {
+    if (!melody.title?.trim()) {
+      throw new Error('Programmatic tunes need a non-empty title for the on-video display.');
+    }
+    if (!Array.isArray(melody.notes) || melody.notes.length === 0) {
+      throw new Error('Melody notes must be a non-empty array of MIDI numbers.');
+    }
+    const song: Song = {
+      id: `prog-${Date.now()}`,
+      title: melody.title.trim(),
+      composer: (melody.composer ?? '').trim(),
+      group: 'Automation',
+      notes: melody.notes.map((n) => Math.round(Number(n))),
+      licence: 'original',
+      safeToPost: true,
+    };
+    songs.push(song);
+    currentSong = song;
+    stopAudition();
+    callbacks.onSongsChange(songs, song.id);
+    runState = 'idle';
+    resetRun();
+    updateTransport();
+    return song;
+  }
+
+  async function exportVideo(
+    request: AutomationExportRequest = {},
+  ): Promise<AutomationExportResponse> {
+    if (request.song) {
+      const song = requireSongById(request.song);
+      currentSong = song;
+      callbacks.onSongsChange(songs, song.id);
+    } else if (request.melody) {
+      loadMelody(request.melody);
+    }
+    if (request.style) setStyle(request.style, request.seed);
+    else if (request.seed !== undefined) setSeed(request.seed);
+
+    const result = await runExport(request);
+    const objectUrl = URL.createObjectURL(result.blob);
+    const exportedSong = currentSong;
+    return {
+      blob: result.blob,
+      filename: result.filename,
+      mimeType: result.mimeType,
+      width: result.width,
+      height: result.height,
+      fps: result.fps,
+      duration: result.duration,
+      videoCodec: result.videoCodec,
+      audioCodec: result.audioCodec,
+      styleId: result.styleId,
+      seed: result.seed,
+      songId: exportedSong.id,
+      songTitle: exportedSong.title,
+      licence: exportedSong.licence,
+      safeToPost: exportedSong.safeToPost,
+      notes: result.notes.map((n) => ({
+        time: n.time,
+        midi: n.midi,
+        velocity: n.velocity,
+        frameIndex: n.frameIndex,
+      })),
+      base64: await blobToBase64(result.blob),
+      objectUrl,
+    };
+  }
+
+  function catalogueStyles(): StyleCatalogueEntry[] {
+    return styleRegistry.list().map((factory) => ({
+      id: factory.id,
+      title: factory.title,
+      description: factory.description,
+      params: factory.params,
+    }));
+  }
+
+  function catalogueThemes(): ThemeCatalogueEntry[] {
+    return BACKGROUND_THEMES.map((theme) => ({
+      id: theme.id,
+      label: theme.label,
+      blurb: theme.blurb,
+    }));
+  }
+
+  function setStyle(id: string, nextSeed?: number): void {
+    const factory =
+      styleRegistry.list().find((s) => s.id === id) ??
+      styleRegistry.get(styleRegistry.defaultId());
+    currentFactory = factory;
+    scene = factory.create();
+    const params = defaultStyleParams(factory);
+    const seed =
+      nextSeed !== undefined
+        ? nextSeed >>> 0 || 1
+        : settings().seed;
+    settingsRef.current = {
+      ...settingsRef.current,
+      styleId: factory.id,
+      styleParams: params,
+      seed,
+    };
+    emitStyleChange();
+    runState = 'idle';
+    resetRun();
+    updateTransport();
+    setStatus(`${factory.title}: ${factory.description}`);
+  }
+
+  function setStyleParam(key: string, value: unknown): void {
+    const nextParams = { ...settings().styleParams, [key]: value };
+    settingsRef.current = { ...settingsRef.current, styleParams: nextParams };
+    emitStyleChange();
+    if (runState !== 'playing') {
+      resetRun();
+      drawFrame();
+    }
+  }
+
+  function setSeed(seed: number): void {
+    const next = seed >>> 0 || 1;
+    settingsRef.current = { ...settingsRef.current, seed: next };
+    emitStyleChange();
+    if (runState !== 'playing') {
+      resetRun();
+      drawFrame();
+    }
+  }
+
+  function notifySettingsChanged(): void {
+    const s = settings();
+    synth.setVolume(s.volume);
+    synth.setMuted(s.mute);
+    music.setVolume(s.volume);
+    music.setMuted(s.mute);
+    music.setEnabled(s.music);
+    music.sync(runState, exporting);
+
+    if (runState !== 'playing') {
+      resetRun();
+      drawFrame();
+    }
+  }
+
+  // Init from URL + settings
+  canvas.width = STAGE_WIDTH;
+  canvas.height = STAGE_HEIGHT;
+
+  const query = new URLSearchParams(location.search);
+  const styleParam = query.get('style');
+  const seedParam = query.get('seed');
+  const songParam = query.get('song');
+  let seed = settings().seed;
+  if (seedParam && Number.isFinite(Number(seedParam))) {
+    seed = Number(seedParam) >>> 0 || 1;
+  }
+  const initialStyleId =
+    styleParam && styleRegistry.list().some((s) => s.id === styleParam)
+      ? styleParam
+      : settings().styleId && styleRegistry.list().some((s) => s.id === settings().styleId)
+        ? settings().styleId
+        : styleRegistry.defaultId();
+
+  const themeParam = query.get('theme');
+  if (themeParam && themeParam in THEMES) {
+    settingsRef.current = { ...settingsRef.current, theme: themeParam };
+  }
+  if (query.get('shrink') === '1') {
+    settingsRef.current = { ...settingsRef.current, shrinking: true };
+  }
+
+  if (songParam) {
+    try {
+      currentSong = requireSongById(songParam);
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'Unknown song id.');
+    }
+  }
+
+  currentFactory = styleRegistry.get(initialStyleId);
+  scene = currentFactory.create();
+  settingsRef.current = {
+    ...settingsRef.current,
+    styleId: currentFactory.id,
+    styleParams: defaultStyleParams(currentFactory),
+    seed,
+  };
+
+  callbacks.onSongsChange(songs, currentSong.id);
+  emitStyleChange();
+  resetRun();
+  updateTransport();
+  setStatus(
+    'Pick a style and tune (or upload a MIDI file), then press Play. Background groove starts after your first tap.',
+  );
+
+  raf = requestAnimationFrame(frame);
+  if (query.get('play') === '1') startPlaying();
+
+  const api: BounceEngine = {
+    playToggle: () => {
+      if (runState === 'playing') {
+        runState = 'paused';
+        updateTransport();
+      } else {
+        startPlaying();
+      }
+    },
+    restart: () => {
+      resetRun();
+      startPlaying();
+    },
+    startExport,
+    cancelExport,
+    selectSong: selectSongById,
+    auditionSong,
+    stopAudition,
+    loadMidiFile: async (file: File) => {
+      try {
+        const parsed = parseMidiFile(await file.arrayBuffer(), file.name);
+        const song: Song = {
+          id: `midi-${Date.now()}`,
+          title: parsed.title,
+          composer: parsed.composer,
+          group: 'Uploads',
+          notes: parsed.notes,
+          licence: 'original',
+          safeToPost: true,
+        };
+        songs.push(song);
+        currentSong = song;
+        callbacks.onSongsChange(songs, song.id);
+        runState = 'idle';
+        resetRun();
+        updateTransport();
+        setStatus(
+          `Loaded “${parsed.title}”: ${parsed.notes.length} melody notes ` +
+            `(flattened from ${parsed.sourceNoteCount} across ${parsed.trackCount} track${parsed.trackCount === 1 ? '' : 's'}). Press Play.`,
+        );
+      } catch (error) {
+        setStatus(
+          error instanceof Error
+            ? `Could not read that MIDI file: ${error.message}`
+            : 'Could not read that MIDI file.',
+        );
+      }
+    },
+    loadMelody,
+    setStyle,
+    setStyleParam,
+    setSeed,
+    unlockMusic,
+    notifySettingsChanged,
+    exportVideo,
+    listSongs,
+    listStyles: catalogueStyles,
+    listThemes: catalogueThemes,
+    dispose: () => {
+      stopAudition();
+      disposed = true;
+      cancelAnimationFrame(raf);
+      exportAbort?.abort();
+    },
+    getSnapshot: () => ({
+      runState,
+      exporting,
+      style: currentFactory.id,
+      seed: settings().seed,
+      simTime,
+      song: {
+        id: currentSong.id,
+        title: currentSong.title,
+        composer: currentSong.composer,
+        licence: currentSong.licence,
+        safeToPost: currentSong.safeToPost,
+      },
+      progress: scene.progress?.() ?? null,
+      finished: scene.isFinished(),
+      canvas: { width: canvas.width, height: canvas.height },
+    }),
+  };
+
+  (window as unknown as { __bounceReel: Record<string, unknown> }).__bounceReel = {
+    ...api,
+    snapshot: () => api.getSnapshot(),
+    play: () => startPlaying(),
+    restart: () => {
+      resetRun();
+      startPlaying();
+    },
+  };
+
+  if (query.get('export') === '1') {
+    const titleOverride = query.get('title');
+    void (async () => {
+      try {
+        const result = await runExport(
+          titleOverride
+            ? {
+                melody: {
+                  title: titleOverride,
+                  composer: currentSong.composer,
+                  notes: [...currentSong.notes],
+                },
+              }
+            : songParam
+              ? { song: songParam }
+              : undefined,
+        );
+        (
+          window as unknown as { __bounceReelLastExport?: AutomationExportResponse }
+        ).__bounceReelLastExport = {
+          blob: result.blob,
+          filename: result.filename,
+          mimeType: result.mimeType,
+          width: result.width,
+          height: result.height,
+          fps: result.fps,
+          duration: result.duration,
+          videoCodec: result.videoCodec,
+          audioCodec: result.audioCodec,
+          styleId: result.styleId,
+          seed: result.seed,
+          songId: currentSong.id,
+          songTitle: currentSong.title,
+          licence: currentSong.licence,
+          safeToPost: currentSong.safeToPost,
+          notes: result.notes.map((n) => ({
+            time: n.time,
+            midi: n.midi,
+            velocity: n.velocity,
+            frameIndex: n.frameIndex,
+          })),
+          base64: await blobToBase64(result.blob),
+          objectUrl: URL.createObjectURL(result.blob),
+        };
+        document.documentElement.dataset.exportReady = '1';
+      } catch {
+        document.documentElement.dataset.exportReady = 'error';
+      }
+    })();
+  }
+
+  return api;
+}

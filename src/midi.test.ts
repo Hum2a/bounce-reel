@@ -108,9 +108,24 @@ describe('parseMidiFile (synthetic fixture)', () => {
 
     const parsed = parseMidiFile(buffer, 'whatever.mid');
     expect(parsed.title).toBe('Synthetic Test Tune');
+    expect(parsed.composer).toBe(''); // no fake "Uploaded MIDI" placeholder
     expect(parsed.notes).toEqual([67, 72, 69]); // top note of each chord
     expect(parsed.trackCount).toBe(2);
     expect(parsed.sourceNoteCount).toBe(7);
+  });
+
+  it('falls back to the file name for the display title', () => {
+    const midi = new Midi();
+    const track = midi.addTrack();
+    track.addNote({ midi: 60, time: 0, duration: 0.4 });
+    const bytes = midi.toArray();
+    const buffer = bytes.buffer.slice(
+      bytes.byteOffset,
+      bytes.byteOffset + bytes.byteLength,
+    ) as ArrayBuffer;
+    const parsed = parseMidiFile(buffer, 'my-cool-riff.mid');
+    expect(parsed.title).toBe('my-cool-riff');
+    expect(parsed.composer).toBe('');
   });
 
   it('throws a friendly error for a file with no notes', () => {
