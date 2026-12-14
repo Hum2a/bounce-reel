@@ -1,0 +1,541 @@
+#!/usr/bin/env node
+/**
+ * Headless video export for agents.
+ *
+ * Starts a local preview server (or uses --url), drives Chromium via Playwright,
+ * calls window.__bounceReel.exportVideo(...), and writes the bytes to --out.
+ *
+ *   npm run export -- --style plinko --seed 42 --song ode-to-joy --out out/plinko.mp4
+ *   npm run export -- --style grow --seed 7 --midi melody.mid --theme sunset --out out/grow.mp4
+ *   npm run export -- --style classic --notes '[60,64,67]' --title Probe --out probe.webm --json
+ */
+import { chromium } from 'playwright';
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:net';
+import { existsSync } from 'node:fs';
+import { mkdir, readFile, writeFile, access } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const root = path.resolve(__dirname, '..');
+
+const USAGE = `Usage:
+  npm run export -- --out <file> [options]
+
+Required:
+  --out <path>              Output video path (.mp4 or .webm)
+
+Song source (pick one, or omit to use the app default):
+  --song <id>               Built-in / Persona song id (e.g. ode-to-joy)
+  --midi <file>             Local .mid file to load in the page
+  --notes <json>            JSON array of MIDI note numbers
+  --title <text>            Title for --notes (required with --notes)
+
+Export options:
+  --style <id>              Style id (e.g. plinko, grow, classic)
+  --seed <number>           Random seed
+  --theme <id>              dark | light | sunset
+  --shrink                  Enable shrinking circle
+  --style-params <json>     JSON object of per-style params
+  --gravity <n> --speed <n> --bounciness <n> --circle-size <n>
+  --ball-colour <css> --trail / --no-trail --trail-length <n>
+  --flash / --no-flash --volume <0..1>
+
+Server:
+  --url <url>               Use an already-running site (skip local preview)
+  --json                    Print result metadata JSON to stdout
+
+Examples:
+  npm run export -- --style plinko --seed 42 --song ode-to-joy --out out/plinko.mp4
+  npm run export -- --style grow --seed 7 --midi melody.mid --theme sunset --out out/grow.mp4 --json
+`;
+
+function fail(message, code = 1) {
+  process.stderr.write(`${message}\n`);
+  process.exit(code);
+}
+
+function takeValue(argv, i, flag) {
+  const next = argv[i + 1];
+  if (next === undefined || next.startsWith('--')) {
+    fail(`Missing value for ${flag}.\n\n${USAGE}`);
+  }
+  return next;
+}
+
+function parseBoolFlag(name, value) {
+  if (value === undefined || value === 'true' || value === '1') return true;
+  if (value === 'false' || value === '0') return false;
+  fail(`Expected boolean for --${name}, got "${value}".`);
+}
+
+function parseArgs(argv) {
+  const out = {
+    out: null,
+    url: null,
+    json: false,
+    style: undefined,
+    seed: undefined,
+    song: undefined,
+    midi: undefined,
+    notes: undefined,
+    title: undefined,
+    theme: undefined,
+    shrink: undefined,
+    styleParams: undefined,
+    gravity: undefined,
+    speed: undefined,
+    bounciness: undefined,
+    circleSize: undefined,
+    ballColour: undefined,
+    trail: undefined,
+    trailLength: undefined,
+    flash: undefined,
+    volume: undefined,
+  };
+
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    const eq = arg.indexOf('=');
+    const flag = eq === -1 ? arg : arg.slice(0, eq);
+    const inline = eq === -1 ? undefined : arg.slice(eq + 1);
+
+    const read = () => {
+      if (inline !== undefined) return inline;
+      const value = takeValue(argv, i, flag);
+      i += 1;
+      return value;
+    };
+
+    switch (flag) {
+      case '--help':
+      case '-h':
+        process.stdout.write(USAGE);
+        process.exit(0);
+        break;
+      case '--out':
+        out.out = path.resolve(read());
+        break;
+      case '--url':
+        out.url = read();
+        break;
+      case '--json':
+        out.json = true;
+        break;
+      case '--style':
+        out.style = read();
+        break;
+      case '--seed': {
+        const raw = read();
+        const n = Number(raw);
+        if (!Number.isFinite(n)) fail(`--seed must be a number (got "${raw}").`);
+        out.seed = n;
+        break;
+      }
+      case '--song':
+        out.song = read();
+        break;
+      case '--midi':
+        out.midi = path.resolve(read());
+        break;
+      case '--notes': {
+        const raw = read();
+        try {
+          out.notes = JSON.parse(raw);
+        } catch (err) {
+          fail(`--notes must be valid JSON (got "${raw}"): ${err.message}`);
+        }
+        if (!Array.isArray(out.notes) || out.notes.length === 0) {
+          fail('--notes must be a non-empty JSON array of MIDI numbers.');
+        }
+        break;
+      }
+      case '--title':
+        out.title = read();
+        break;
+      case '--theme':
+        out.theme = read();
+        break;
+      case '--shrink':
+        out.shrink = parseBoolFlag('shrink', inline);
+        break;
+      case '--style-params': {
+        const raw = read();
+        try {
+          out.styleParams = JSON.parse(raw);
+        } catch (err) {
+          fail(`--style-params must be valid JSON: ${err.message}`);
+        }
+        if (!out.styleParams || typeof out.styleParams !== 'object' || Array.isArray(out.styleParams)) {
+          fail('--style-params must be a JSON object.');
+        }
+        break;
+      }
+      case '--gravity':
+      case '--speed':
+      case '--bounciness':
+      case '--circle-size':
+      case '--trail-length':
+      case '--volume': {
+        const key =
+          flag === '--circle-size'
+            ? 'circleSize'
+            : flag === '--trail-length'
+              ? 'trailLength'
+              : flag.slice(2);
+        const raw = read();
+        const n = Number(raw);
+        if (!Number.isFinite(n)) fail(`${flag} must be a number (got "${raw}").`);
+        out[key] = n;
+        break;
+      }
+      case '--ball-colour':
+      case '--ball-color':
+        out.ballColour = read();
+        break;
+      case '--trail':
+        out.trail = parseBoolFlag('trail', inline);
+        break;
+      case '--no-trail':
+        out.trail = false;
+        break;
+      case '--flash':
+        out.flash = parseBoolFlag('flash', inline);
+        break;
+      case '--no-flash':
+        out.flash = false;
+        break;
+      default:
+        if (flag.startsWith('-')) {
+          fail(`Unknown flag: ${flag}\n\n${USAGE}`);
+        }
+        fail(`Unexpected argument: ${arg}\n\n${USAGE}`);
+    }
+  }
+
+  if (!out.out) fail(`--out is required.\n\n${USAGE}`);
+
+  const sources = [out.song, out.midi, out.notes].filter((v) => v !== undefined);
+  if (sources.length > 1) {
+    fail('Use only one of --song, --midi, or --notes.');
+  }
+  if (out.notes && !out.title?.trim()) {
+    fail('--title is required when using --notes.');
+  }
+  if (out.midi) {
+    if (!existsSync(out.midi)) fail(`MIDI file not found: ${out.midi}`);
+  }
+
+  return out;
+}
+
+function findFreePort() {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.listen(0, '127.0.0.1', () => {
+      const addr = server.address();
+      const port = typeof addr === 'object' && addr ? addr.port : 0;
+      server.close((err) => (err ? reject(err) : resolve(port)));
+    });
+    server.on('error', reject);
+  });
+}
+
+function run(cmd, args, opts = {}) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(cmd, args, {
+      cwd: root,
+      stdio: opts.stdio ?? 'inherit',
+      env: { ...process.env, ...opts.env },
+      shell: process.platform === 'win32',
+    });
+    child.on('error', reject);
+    child.on('close', (code) => {
+      if (code === 0) resolve();
+      else reject(new Error(`${cmd} ${args.join(' ')} exited with code ${code}`));
+    });
+  });
+}
+
+async function ensureBuild() {
+  const indexHtml = path.join(root, 'dist', 'index.html');
+  try {
+    await access(indexHtml);
+  } catch {
+    process.stderr.write('dist/ missing — running npm run build…\n');
+    await run(process.platform === 'win32' ? 'npm.cmd' : 'npm', ['run', 'build']);
+  }
+}
+
+async function waitForUrl(url, timeoutMs = 60_000) {
+  const started = Date.now();
+  let lastErr = '';
+  while (Date.now() - started < timeoutMs) {
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(2000) });
+      if (res.ok || res.status === 304) return;
+      lastErr = `HTTP ${res.status}`;
+    } catch (err) {
+      lastErr = err instanceof Error ? err.message : String(err);
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  throw new Error(`Timed out waiting for ${url} (${lastErr})`);
+}
+
+async function startPreviewServer() {
+  await ensureBuild();
+  const port = await findFreePort();
+  const viteBin = path.join(
+    root,
+    'node_modules',
+    '.bin',
+    process.platform === 'win32' ? 'vite.cmd' : 'vite',
+  );
+  const child = spawn(viteBin, ['preview', '--host', '127.0.0.1', '--port', String(port), '--strictPort'], {
+    cwd: root,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: process.env,
+    shell: process.platform === 'win32',
+  });
+
+  let stderr = '';
+  child.stderr?.on('data', (d) => {
+    stderr += d.toString();
+  });
+  child.stdout?.on('data', () => {
+    /* drain */
+  });
+
+  const url = `http://127.0.0.1:${port}/`;
+  try {
+    await waitForUrl(url);
+  } catch (err) {
+    child.kill('SIGTERM');
+    throw new Error(`${err.message}\nPreview stderr:\n${stderr.slice(-800)}`);
+  }
+
+  return {
+    url,
+    async stop() {
+      if (child.killed) return;
+      child.kill('SIGTERM');
+      await new Promise((resolve) => {
+        const t = setTimeout(() => {
+          child.kill('SIGKILL');
+          resolve();
+        }, 3000);
+        child.on('close', () => {
+          clearTimeout(t);
+          resolve();
+        });
+      });
+    },
+  };
+}
+
+async function launchBrowser() {
+  const args = ['--autoplay-policy=no-user-gesture-required'];
+  try {
+    return await chromium.launch({ headless: true, channel: 'chrome', args });
+  } catch {
+    return await chromium.launch({ headless: true, args });
+  }
+}
+
+function buildExportRequest(cli) {
+  const request = {};
+  if (cli.style !== undefined) request.style = cli.style;
+  if (cli.seed !== undefined) request.seed = cli.seed;
+  if (cli.song !== undefined) request.song = cli.song;
+  if (cli.notes !== undefined) {
+    request.melody = {
+      title: cli.title,
+      notes: cli.notes,
+    };
+  }
+  if (cli.theme !== undefined) request.theme = cli.theme;
+  if (cli.shrink !== undefined) request.shrinking = cli.shrink;
+  if (cli.styleParams !== undefined) request.styleParams = cli.styleParams;
+  if (cli.gravity !== undefined) request.gravity = cli.gravity;
+  if (cli.speed !== undefined) request.speed = cli.speed;
+  if (cli.bounciness !== undefined) request.bounciness = cli.bounciness;
+  if (cli.circleSize !== undefined) request.circleSize = cli.circleSize;
+  if (cli.ballColour !== undefined) request.ballColour = cli.ballColour;
+  if (cli.trail !== undefined) request.trail = cli.trail;
+  if (cli.trailLength !== undefined) request.trailLength = cli.trailLength;
+  if (cli.flash !== undefined) request.flash = cli.flash;
+  if (cli.volume !== undefined) request.volume = cli.volume;
+  return request;
+}
+
+async function loadMidiInPage(page, midiPath, title) {
+  if (title?.trim()) {
+    process.stderr.write(
+      'Note: --title with --midi is ignored; the MIDI file name/metadata sets the on-video title.\n',
+    );
+  }
+  const bytes = await readFile(midiPath);
+  const midiName = path.basename(midiPath);
+  await page.evaluate(
+    async ({ b64, name }) => {
+      const bin = atob(b64);
+      const arr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      const file = new File([arr], name, { type: 'audio/midi' });
+      await window.__bounceReel.loadMidiFile(file);
+    },
+    { b64: bytes.toString('base64'), name: midiName },
+  );
+}
+
+async function exportInPage(page, cli) {
+  const request = buildExportRequest(cli);
+
+  if (cli.midi) {
+    await loadMidiInPage(page, cli.midi, cli.title);
+  }
+
+  // Prefer Playwright download so large videos do not round-trip as CDP base64.
+  const downloadPromise = page.waitForEvent('download', { timeout: 600_000 }).catch(() => null);
+
+  const meta = await page.evaluate(async (req) => {
+    const api = window.__bounceReel;
+    const out = await api.exportVideo(req);
+    window.__bounceReelCliExport = out;
+    const a = document.createElement('a');
+    a.href = out.objectUrl;
+    a.download = out.filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    return {
+      filename: out.filename,
+      mimeType: out.mimeType,
+      width: out.width,
+      height: out.height,
+      fps: out.fps,
+      duration: out.duration,
+      styleId: out.styleId,
+      seed: out.seed,
+      songId: out.songId,
+      songTitle: out.songTitle,
+      licence: out.licence,
+      safeToPost: out.safeToPost,
+      videoCodec: out.videoCodec,
+      audioCodec: out.audioCodec,
+      noteCount: out.notes.length,
+    };
+  }, request);
+
+  const download = await downloadPromise;
+  return { meta, download };
+}
+
+async function writeOutput(page, cli, meta, download) {
+  await mkdir(path.dirname(cli.out), { recursive: true });
+
+  if (download) {
+    await download.saveAs(cli.out);
+  } else {
+    const base64 = await page.evaluate(async () => {
+      const out = window.__bounceReelCliExport;
+      if (!out?.blob) throw new Error('Export finished but no blob was available to save.');
+      const buffer = await out.blob.arrayBuffer();
+      const bytes = new Uint8Array(buffer);
+      let binary = '';
+      const chunk = 0x8000;
+      for (let i = 0; i < bytes.length; i += chunk) {
+        binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+      }
+      return btoa(binary);
+    });
+    await writeFile(cli.out, Buffer.from(base64, 'base64'));
+  }
+
+  await page.evaluate(() => {
+    const last = window.__bounceReelCliExport;
+    if (last?.objectUrl) URL.revokeObjectURL(last.objectUrl);
+    window.__bounceReelCliExport = undefined;
+  });
+
+  const ext = path.extname(cli.out).toLowerCase();
+  if (meta.mimeType === 'video/webm' && ext === '.mp4') {
+    process.stderr.write(
+      'Note: encoder produced WebM (VP9+Opus). File contents are WebM even though --out ends in .mp4.\n',
+    );
+  } else if (meta.mimeType === 'video/mp4' && ext === '.webm') {
+    process.stderr.write(
+      'Note: encoder produced MP4 (H.264+AAC). File contents are MP4 even though --out ends in .webm.\n',
+    );
+  }
+
+  return {
+    filename: path.basename(cli.out),
+    path: cli.out,
+    mimeType: meta.mimeType,
+    width: meta.width,
+    height: meta.height,
+    fps: meta.fps,
+    duration: meta.duration,
+    styleId: meta.styleId,
+    seed: meta.seed,
+    songId: meta.songId,
+    songTitle: meta.songTitle,
+    licence: meta.licence,
+    safeToPost: meta.safeToPost,
+    codecs: {
+      video: meta.videoCodec,
+      audio: meta.audioCodec,
+    },
+    noteCount: meta.noteCount,
+  };
+}
+
+async function main() {
+  const cli = parseArgs(process.argv.slice(2));
+
+  let server = null;
+  let browser = null;
+  let exitCode = 0;
+  try {
+    const baseUrl = cli.url
+      ? cli.url.endsWith('/')
+        ? cli.url
+        : `${cli.url}/`
+      : (server = await startPreviewServer()).url;
+
+    browser = await launchBrowser();
+    const page = await browser.newPage();
+    page.on('pageerror', (err) => {
+      process.stderr.write(`PAGEERROR: ${err.message}\n`);
+    });
+
+    await page.goto(baseUrl, { waitUntil: 'networkidle' });
+    await page.waitForFunction(() => typeof window.__bounceReel?.exportVideo === 'function', null, {
+      timeout: 60_000,
+    });
+
+    const { meta, download } = await exportInPage(page, cli);
+    const result = await writeOutput(page, cli, meta, download);
+
+    if (cli.json) {
+      process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+    } else {
+      process.stderr.write(
+        `Wrote ${result.path} (${result.mimeType}, ${result.width}x${result.height}, ` +
+          `${result.duration.toFixed(2)}s, ${result.codecs.video}+${result.codecs.audio})\n`,
+      );
+    }
+  } catch (err) {
+    process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
+    exitCode = 1;
+  } finally {
+    if (browser) await browser.close().catch(() => {});
+    if (server) await server.stop().catch(() => {});
+  }
+  process.exit(exitCode);
+}
+
+main();

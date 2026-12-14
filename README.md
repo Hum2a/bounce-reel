@@ -191,6 +191,7 @@ npm run dev        # then open the URL Vite prints (usually http://localhost:517
 | `npm test` | Vitest units: physics, sequencing, MIDI flattening, style timelines, auditions |
 | `npm run build` | Type-check + production build into `dist/` |
 | `npm run preview` | Serve the production build locally |
+| `npm run export` | Headless Playwright export to a video file (starts preview for you) |
 | `npm run deploy` | `wrangler deploy` the worker + `dist/` assets |
 
 ## Deploy
@@ -215,6 +216,27 @@ npm run deploy
 ```
 
 ## Headless / automation export
+
+### CLI (`npm run export`)
+
+Agents can export a Short without opening a browser or starting a server by hand.
+The script builds `dist/` if needed, starts `vite preview` on a free port (or uses
+`--url`), drives headless Chromium, and writes the video to `--out`.
+
+```bash
+npm run export -- --style plinko --seed 42 --song ode-to-joy --out out/plinko.mp4
+npm run export -- --style grow --seed 7 --midi melody.mid --theme sunset --out out/grow.mp4
+npm run export -- --style classic --notes '[60,64,67,72]' --title Probe --out probe.webm --json
+```
+
+Useful flags: `--style`, `--seed`, `--song`, `--midi`, `--notes`, `--title`,
+`--theme`, `--shrink`, `--style-params`, physics overrides (`--gravity`,
+`--speed`, …), `--out`, `--url`, `--json` (prints filename, mimeType, duration,
+styleId, seed, codecs). On bad input the process exits non-zero with a message
+on stderr. Linux may write WebM until the MP4 encoder path is available; Windows
+usually gets MP4.
+
+### In-page API
 
 ```js
 const safe = window.__bounceReel.listSongs({ safeOnly: true });
