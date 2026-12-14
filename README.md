@@ -31,9 +31,10 @@ as a 1080&times;1920 vertical video ready for Shorts, Reels and TikTok.</p>
 
 ## How it works
 
-1. **Pick a tune.** Five hand-encoded public-domain melodies, 37 transcribed
-   Persona 5 tracks, or drop in any `.mid` file. Chords are flattened to their
-   top note so one bounce always plays one note.
+1. **Pick a tune.** Dozens of hand-encoded public-domain melodies (classical,
+   folk, and Christmas carols), 37 transcribed Persona 5 tracks, or drop in any
+   `.mid` file. Chords are flattened to their top note so one bounce always plays
+   one note.
 2. **Let it bounce.** The ball runs under gravity inside a circle (or one of 15
    other scenes). Each wall hit plays the next note — bounces set the tempo,
    never the file.
@@ -132,7 +133,7 @@ not a canned animation.
   non-percussion track) is flattened to the top note of each chord.
 - **Controls** — play / pause / restart, style gallery, per-style params, seed,
   gravity, ball speed, bounciness, circle size, shrinking circle, ball colour,
-  trail toggle + length, three themes (Midnight / Paper / Sunset), impact flash,
+  trail toggle + length, four themes (Midnight / Paper / Sunset / Christmas), impact flash,
   and note *x* of *y* progress.
 - **Export** — WebCodecs via [Mediabunny](https://mediabunny.dev/). Prefers
   **H.264 + AAC → MP4**, falls back to **VP9 + Opus → WebM**. The whole run is

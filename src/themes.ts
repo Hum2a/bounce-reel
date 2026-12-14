@@ -31,6 +31,14 @@ export const THEMES: Record<string, Theme> = {
     subtext: 'rgba(255,231,205,0.82)',
     ripple: '#ffe29a',
   },
+  christmas: {
+    background: ['#0d3b2e', '#06231b'],
+    ring: '#f7e8c3',
+    ringGlow: 'rgba(212,175,55,0.45)',
+    text: '#fdf6e3',
+    subtext: 'rgba(253,246,227,0.8)',
+    ripple: '#e63946',
+  },
 };
 
 /** Background-theme chips in the Look panel. */
@@ -63,5 +71,12 @@ export const BACKGROUND_THEMES: BackgroundThemeOption[] = [
     blurb: 'Hot gradient, golden ripple',
     swatch: ['#3b1054', '#c73e5e'],
     accent: '#ffe29a',
+  },
+  {
+    id: 'christmas',
+    label: 'Christmas',
+    blurb: 'Deep green, gold ring, red ripple',
+    swatch: ['#0d3b2e', '#06231b'],
+    accent: '#e63946',
   },
 ];

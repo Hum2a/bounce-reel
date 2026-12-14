@@ -35,7 +35,7 @@ Song source (pick one, or omit to use the app default):
 Export options:
   --style <id>              Style id (e.g. plinko, grow, classic)
   --seed <number>           Random seed
-  --theme <id>              dark | light | sunset
+  --theme <id>              dark | light | sunset | christmas
   --shrink                  Enable shrinking circle
   --style-params <json>     JSON object of per-style params
   --gravity <n> --speed <n> --bounciness <n> --circle-size <n>

@@ -429,4 +429,59 @@ export const PUBLIC_DOMAIN_SONGS: Song[] = [
       69, 71, 67, 66, 67, 69, 71, 74, 71, 67,
     ],
   },
+
+  // --- Christmas pack (public-domain carols) ---
+
+  {
+    // James Lord Pierpont, d. 1893 — "One Horse Open Sleigh" / Jingle Bells (1857)
+    id: 'jingle-bells',
+    title: 'Jingle Bells (chorus)',
+    composer: 'James Pierpont, 1857',
+    group: 'Public domain',
+    ...PD,
+    notes: [
+      76, 76, 76, 76, 76, 76, // E E E, E E E
+      76, 79, 72, 74, 76, // E G C D E
+      77, 77, 77, 77, 77, 76, 76, 76, 76, 76, // F F F F F E E E E E
+      74, 74, 76, 74, 79, // D D E D G
+      76, 76, 76, 76, 76, 76,
+      76, 79, 72, 74, 76,
+      77, 77, 77, 77, 77, 76, 76, 76, // F F F F F E E E
+      79, 79, 77, 74, 72, // G G F D C
+    ],
+  },
+  {
+    // Traditional Welsh Nos Galan; English Christmas lyric later — melody PD
+    id: 'deck-the-halls',
+    title: 'Deck the Halls',
+    composer: 'Traditional Welsh (Nos Galan)',
+    group: 'Public domain',
+    ...PD,
+    notes: [
+      67, 65, 64, 62, 60, 62, 64, 60, // G F E D C D E C
+      62, 64, 65, 62, 64, 62, 60, 59, 60, // fa la la la la, la la la la
+      67, 65, 64, 62, 60, 62, 64, 60,
+      62, 64, 65, 62, 64, 62, 60, 59, 60,
+      62, 64, 65, 62, 64, 65, 67, 62, // Don we now our gay apparel
+      64, 66, 67, 69, 71, 72, 71, 69, 67, // fa la la, la la la, la la la
+      67, 65, 64, 62, 60, 62, 64, 60,
+      69, 69, 69, 69, 67, 65, 64, 62, 60, // fa la la la la, la la la la
+    ],
+  },
+  {
+    // Franz Xaver Gruber (d. 1863) / Joseph Mohr (d. 1848) — 1818
+    id: 'silent-night',
+    title: 'Silent Night',
+    composer: 'Gruber / Mohr, 1818',
+    group: 'Public domain',
+    ...PD,
+    notes: [
+      67, 69, 67, 64, 67, 69, 67, 64, // G A G E, G A G E
+      74, 74, 71, 72, 72, 67, // D D B, C C G
+      69, 69, 72, 71, 69, 67, 69, 67, 64, // A A C B A G A G E
+      69, 69, 72, 71, 69, 67, 69, 67, 64,
+      74, 74, 77, 74, 71, 72, 76, // D D F D B C E
+      72, 67, 64, 67, 65, 74, 72, // C G E G F D C
+    ],
+  },
 ];
