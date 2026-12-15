@@ -32,6 +32,9 @@ import {
 export const EXPORT_WIDTH = 1080;
 export const EXPORT_HEIGHT = 1920;
 
+/** Preferred container. `mp4` (default) requires H.264+AAC; `auto` may fall back to WebM. */
+export type ExportFormat = 'mp4' | 'auto';
+
 export interface ExportProgress {
   phase: 'simulate' | 'audio' | 'video' | 'mux' | 'done';
   ratio: number;
@@ -51,6 +54,11 @@ export interface StyleExportInput {
   volume: number;
   fps?: number;
   /**
+   * Output container preference. Defaults to `mp4` (H.264 + AAC).
+   * Use `auto` to allow VP9/AV1 + Opus WebM when MP4 codecs are unavailable.
+   */
+  format?: ExportFormat;
+  /**
    * Background music stays out unless explicitly enabled.
    * Enabling currently rejects so files stay bounce-melody-only.
    */
@@ -69,6 +77,8 @@ export interface StyleExportResult {
   duration: number;
   videoCodec: VideoCodec;
   audioCodec: AudioCodec;
+  /** Requested format preference (defaults applied). */
+  format: ExportFormat;
   styleId: string;
   seed: number;
   notes: TimedSoundEvent[];
@@ -85,7 +95,26 @@ interface EncodePlan {
   fullCodecString?: string;
 }
 
-async function pickEncodePlan(): Promise<EncodePlan> {
+let aacEncoderRegistered = false;
+
+/**
+ * Linux Chromium often cannot encode AAC natively. Register Mediabunny's WASM
+ * AAC encoder once so H.264 + AAC MP4 is available whenever AVC is.
+ */
+export async function ensureAacEncoder(): Promise<void> {
+  if (aacEncoderRegistered) return;
+  if (await canEncodeAudio('aac')) {
+    aacEncoderRegistered = true;
+    return;
+  }
+  const { registerAacEncoder } = await import('@mediabunny/aac-encoder');
+  registerAacEncoder();
+  aacEncoderRegistered = true;
+}
+
+export async function pickEncodePlan(format: ExportFormat = 'mp4'): Promise<EncodePlan> {
+  await ensureAacEncoder();
+
   if ((await canEncodeVideo('avc')) && (await canEncodeAudio('aac'))) {
     return {
       container: 'mp4',
@@ -96,6 +125,14 @@ async function pickEncodePlan(): Promise<EncodePlan> {
       fullCodecString: 'avc1.640028',
     };
   }
+
+  if (format === 'mp4') {
+    throw new Error(
+      'This browser cannot encode H.264 + AAC for MP4 (even with the WASM AAC polyfill). ' +
+        'Try Chrome/Edge, or pass format: "auto" and remux with ffmpeg.',
+    );
+  }
+
   if ((await canEncodeVideo('vp9')) && (await canEncodeAudio('opus'))) {
     return {
       container: 'webm',
@@ -126,10 +163,11 @@ export async function exportStyleVideo(input: StyleExportInput): Promise<StyleEx
     );
   }
 
+  const format: ExportFormat = input.format ?? 'mp4';
   const fps = input.fps ?? EXPORT_FPS;
   report(input, { phase: 'simulate', ratio: 0.02, message: 'Preparing style timeline…' });
 
-  const plan = await pickEncodePlan();
+  const plan = await pickEncodePlan(format);
   if (input.signal?.aborted) throw abortError();
 
   // Pass 1: pure schedule (cheap) so offline audio knows duration + note-ons.
@@ -278,6 +316,7 @@ export async function exportStyleVideo(input: StyleExportInput): Promise<StyleEx
     duration: timeline.duration,
     videoCodec: plan.videoCodec,
     audioCodec: plan.audioCodec,
+    format,
     styleId: timeline.styleId,
     seed: timeline.seed,
     notes: timeline.notes,

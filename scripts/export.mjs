@@ -7,13 +7,13 @@
  *
  *   npm run export -- --style plinko --seed 42 --song ode-to-joy --out out/plinko.mp4
  *   npm run export -- --style grow --seed 7 --midi melody.mid --theme sunset --out out/grow.mp4
- *   npm run export -- --style classic --notes '[60,64,67]' --title Probe --out probe.webm --json
+ *   npm run export -- --style classic --notes '[60,64,67]' --title Probe --out probe.mp4 --json
  */
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, writeFile, access } from 'node:fs/promises';
+import { mkdir, readFile, rename, unlink, writeFile, access } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -24,7 +24,7 @@ const USAGE = `Usage:
   npm run export -- --out <file> [options]
 
 Required:
-  --out <path>              Output video path (.mp4 or .webm)
+  --out <path>              Output video path (prefer .mp4)
 
 Song source (pick one, or omit to use the app default):
   --song <id>               Built-in / Persona song id (e.g. ode-to-joy)
@@ -36,6 +36,7 @@ Export options:
   --style <id>              Style id (e.g. plinko, grow, classic)
   --seed <number>           Random seed
   --theme <id>              dark | light | sunset | christmas
+  --format <mp4|auto>       Container preference (default: mp4 = H.264+AAC)
   --shrink                  Enable shrinking circle
   --style-params <json>     JSON object of per-style params
   --gravity <n> --speed <n> --bounciness <n> --circle-size <n>
@@ -82,6 +83,7 @@ function parseArgs(argv) {
     notes: undefined,
     title: undefined,
     theme: undefined,
+    format: 'mp4',
     shrink: undefined,
     styleParams: undefined,
     gravity: undefined,
@@ -157,6 +159,14 @@ function parseArgs(argv) {
       case '--theme':
         out.theme = read();
         break;
+      case '--format': {
+        const raw = read().toLowerCase();
+        if (raw !== 'mp4' && raw !== 'auto') {
+          fail(`--format must be "mp4" or "auto" (got "${raw}").`);
+        }
+        out.format = raw;
+        break;
+      }
       case '--shrink':
         out.shrink = parseBoolFlag('shrink', inline);
         break;
@@ -356,6 +366,7 @@ function buildExportRequest(cli) {
     };
   }
   if (cli.theme !== undefined) request.theme = cli.theme;
+  if (cli.format !== undefined) request.format = cli.format;
   if (cli.shrink !== undefined) request.shrinking = cli.shrink;
   if (cli.styleParams !== undefined) request.styleParams = cli.styleParams;
   if (cli.gravity !== undefined) request.gravity = cli.gravity;
@@ -390,16 +401,9 @@ async function loadMidiInPage(page, midiPath, title) {
   );
 }
 
-async function exportInPage(page, cli) {
-  const request = buildExportRequest(cli);
-
-  if (cli.midi) {
-    await loadMidiInPage(page, cli.midi, cli.title);
-  }
-
+async function triggerBrowserExport(page, request) {
   // Prefer Playwright download so large videos do not round-trip as CDP base64.
   const downloadPromise = page.waitForEvent('download', { timeout: 600_000 }).catch(() => null);
-
   const meta = await page.evaluate(async (req) => {
     const api = window.__bounceReel;
     const out = await api.exportVideo(req);
@@ -425,19 +429,120 @@ async function exportInPage(page, cli) {
       safeToPost: out.safeToPost,
       videoCodec: out.videoCodec,
       audioCodec: out.audioCodec,
+      format: out.format,
       noteCount: out.notes.length,
     };
   }, request);
-
   const download = await downloadPromise;
   return { meta, download };
+}
+
+async function exportInPage(page, cli) {
+  const request = buildExportRequest(cli);
+
+  if (cli.midi) {
+    await loadMidiInPage(page, cli.midi, cli.title);
+  }
+
+  try {
+    return await triggerBrowserExport(page, request);
+  } catch (err) {
+    // Strict mp4 can fail on Chromium builds without H.264; fall back to auto WebM for remux.
+    if (cli.format !== 'mp4') throw err;
+    process.stderr.write(
+      `MP4 encode unavailable in-browser (${err instanceof Error ? err.message : String(err)}). ` +
+        'Retrying with format=auto, then remuxing to H.264+AAC via ffmpeg…\n',
+    );
+    return await triggerBrowserExport(page, { ...request, format: 'auto' });
+  }
+}
+
+function runCapture(cmd, args) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (d) => {
+      stdout += d.toString();
+    });
+    child.stderr.on('data', (d) => {
+      stderr += d.toString();
+    });
+    child.on('error', reject);
+    child.on('close', (code) => {
+      if (code === 0) resolve({ stdout, stderr });
+      else reject(new Error(`${cmd} exited ${code}: ${stderr.slice(-400)}`));
+    });
+  });
+}
+
+async function probeMedia(filePath) {
+  const { stdout } = await runCapture('ffprobe', [
+    '-v',
+    'error',
+    '-show_entries',
+    'format=format_name:stream=codec_type,codec_name,width,height',
+    '-of',
+    'json',
+    filePath,
+  ]);
+  const info = JSON.parse(stdout);
+  const video = (info.streams || []).find((s) => s.codec_type === 'video');
+  const audio = (info.streams || []).find((s) => s.codec_type === 'audio');
+  const formatName = String(info.format?.format_name || '');
+  const isMp4 = formatName.split(',').some((n) => n.trim() === 'mp4' || n.trim() === 'mov');
+  return {
+    isMp4,
+    videoCodec: video?.codec_name || null,
+    audioCodec: audio?.codec_name || null,
+    width: video?.width || null,
+    height: video?.height || null,
+  };
+}
+
+function isFinalMp4H264Aac(probe) {
+  return (
+    probe.isMp4 &&
+    probe.videoCodec === 'h264' &&
+    (probe.audioCodec === 'aac' || probe.audioCodec === 'mp4a')
+  );
+}
+
+async function remuxToMp4(inputPath, outputPath) {
+  const tmpPath = `${outputPath}.tmp-remux.mp4`;
+  await runCapture('ffmpeg', [
+    '-y',
+    '-i',
+    inputPath,
+    '-c:v',
+    'libx264',
+    '-pix_fmt',
+    'yuv420p',
+    '-c:a',
+    'aac',
+    '-b:a',
+    '192k',
+    '-movflags',
+    '+faststart',
+    tmpPath,
+  ]);
+  await rename(tmpPath, outputPath);
 }
 
 async function writeOutput(page, cli, meta, download) {
   await mkdir(path.dirname(cli.out), { recursive: true });
 
+  const wantMp4 = cli.format === 'mp4';
+  const outPath = wantMp4 && path.extname(cli.out).toLowerCase() === '.webm'
+    ? `${cli.out.slice(0, -5)}.mp4`
+    : cli.out;
+  const rawPath =
+    wantMp4 && meta.mimeType === 'video/webm'
+      ? `${outPath}.raw.webm`
+      : outPath;
+
   if (download) {
-    await download.saveAs(cli.out);
+    await download.saveAs(rawPath);
   } else {
     const base64 = await page.evaluate(async () => {
       const out = window.__bounceReelCliExport;
@@ -451,7 +556,7 @@ async function writeOutput(page, cli, meta, download) {
       }
       return btoa(binary);
     });
-    await writeFile(cli.out, Buffer.from(base64, 'base64'));
+    await writeFile(rawPath, Buffer.from(base64, 'base64'));
   }
 
   await page.evaluate(() => {
@@ -460,23 +565,57 @@ async function writeOutput(page, cli, meta, download) {
     window.__bounceReelCliExport = undefined;
   });
 
-  const ext = path.extname(cli.out).toLowerCase();
-  if (meta.mimeType === 'video/webm' && ext === '.mp4') {
-    process.stderr.write(
-      'Note: encoder produced WebM (VP9+Opus). File contents are WebM even though --out ends in .mp4.\n',
-    );
-  } else if (meta.mimeType === 'video/mp4' && ext === '.webm') {
-    process.stderr.write(
-      'Note: encoder produced MP4 (H.264+AAC). File contents are MP4 even though --out ends in .webm.\n',
-    );
+  let mimeType = meta.mimeType;
+  let videoCodec = meta.videoCodec;
+  let audioCodec = meta.audioCodec;
+  let width = meta.width;
+  let height = meta.height;
+  let finalPath = rawPath;
+
+  if (wantMp4) {
+    let probe = await probeMedia(rawPath).catch(() => null);
+    const alreadyGood = probe && isFinalMp4H264Aac(probe);
+    if (!alreadyGood) {
+      process.stderr.write('Transcoding to MP4 (H.264 + AAC) with ffmpeg…\n');
+      await remuxToMp4(rawPath, outPath);
+      if (rawPath !== outPath) {
+        await unlink(rawPath).catch(() => {});
+      }
+      finalPath = outPath;
+      probe = await probeMedia(finalPath);
+    } else if (rawPath !== outPath) {
+      await rename(rawPath, outPath);
+      finalPath = outPath;
+      probe = await probeMedia(finalPath);
+    } else {
+      finalPath = outPath;
+    }
+
+    if (!probe || !isFinalMp4H264Aac(probe)) {
+      fail(
+        `Expected final file to be MP4 with h264+aac; got ` +
+          `container=${probe?.isMp4 ? 'mp4' : 'other'} video=${probe?.videoCodec} audio=${probe?.audioCodec}`,
+      );
+    }
+
+    mimeType = 'video/mp4';
+    videoCodec = 'avc';
+    audioCodec = 'aac';
+    if (probe.width) width = probe.width;
+    if (probe.height) height = probe.height;
+  } else {
+    finalPath = cli.out;
+    if (rawPath !== finalPath) {
+      await rename(rawPath, finalPath);
+    }
   }
 
   return {
-    filename: path.basename(cli.out),
-    path: cli.out,
-    mimeType: meta.mimeType,
-    width: meta.width,
-    height: meta.height,
+    filename: path.basename(finalPath),
+    path: finalPath,
+    mimeType,
+    width,
+    height,
     fps: meta.fps,
     duration: meta.duration,
     styleId: meta.styleId,
@@ -485,9 +624,10 @@ async function writeOutput(page, cli, meta, download) {
     songTitle: meta.songTitle,
     licence: meta.licence,
     safeToPost: meta.safeToPost,
+    format: wantMp4 ? 'mp4' : meta.format || cli.format,
     codecs: {
-      video: meta.videoCodec,
-      audio: meta.audioCodec,
+      video: videoCodec,
+      audio: audioCodec,
     },
     noteCount: meta.noteCount,
   };

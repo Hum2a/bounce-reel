@@ -234,8 +234,8 @@ Useful flags: `--style`, `--seed`, `--song`, `--midi`, `--notes`, `--title`,
 `--theme`, `--shrink`, `--style-params`, physics overrides (`--gravity`,
 `--speed`, …), `--out`, `--url`, `--json` (prints filename, mimeType, duration,
 styleId, seed, codecs). On bad input the process exits non-zero with a message
-on stderr. Linux may write WebM until the MP4 encoder path is available; Windows
-usually gets MP4.
+on stderr. Output defaults to MP4 (H.264 + AAC), including on Linux (WASM AAC
+polyfill when the browser lacks native AAC; the CLI remuxes via ffmpeg if needed).
 
 ### In-page API
 
@@ -270,8 +270,8 @@ flattening, auditions and style timelines are pure Vitest units.
 
 ## Known limitations
 
-- Export needs WebCodecs (H.264+AAC or VP9+Opus). There is no MediaRecorder
-  fallback.
+- Export targets MP4 (H.264+AAC) by default; `format: 'auto'` can fall back to
+  VP9/AV1+Opus WebM. There is no MediaRecorder fallback.
 - MIDI flattening is deliberately simple: one melody line, top note of each
   chord, no rests or held-note timing — bounces set the tempo.
 - Very long MIDI files make very long videos; there is no trim control yet.
