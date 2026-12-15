@@ -1,5 +1,6 @@
 {
   "dependencies": {
+    "@mediabunny/aac-encoder": "^1.66.7",
     "@tonejs/midi": "^2.0.28",
     "mediabunny": "^1.66.7",
     "motion": "^15.0.2",

@@ -33,6 +33,7 @@ import {
 import {
   PHYSICS_SUBSTEP,
   exportStyleVideo,
+  type ExportFormat,
   type ExportProgress,
   type StyleExportResult,
 } from '../export';
@@ -103,6 +104,8 @@ export interface AutomationExportRequest {
   trailLength?: number;
   flash?: boolean;
   volume?: number;
+  /** Preferred container: `mp4` (default, H.264+AAC) or `auto` (may fall back to WebM). */
+  format?: ExportFormat;
   includeBackgroundMusic?: boolean;
   onProgress?: (progress: ExportProgress) => void;
 }
@@ -117,6 +120,7 @@ export interface AutomationExportResponse {
   duration: number;
   videoCodec: string;
   audioCodec: string;
+  format: ExportFormat;
   styleId: string;
   seed: number;
   songId: string;
@@ -454,6 +458,7 @@ export function createBounceEngine(
         shared,
         theme,
         volume,
+        format: overrides.format ?? 'mp4',
         includeBackgroundMusic: overrides.includeBackgroundMusic ?? false,
         signal: exportAbort.signal,
         onProgress: (p: ExportProgress) => {
@@ -578,6 +583,7 @@ export function createBounceEngine(
       duration: result.duration,
       videoCodec: result.videoCodec,
       audioCodec: result.audioCodec,
+      format: result.format,
       styleId: result.styleId,
       seed: result.seed,
       songId: exportedSong.id,
@@ -848,6 +854,7 @@ export function createBounceEngine(
           duration: result.duration,
           videoCodec: result.videoCodec,
           audioCodec: result.audioCodec,
+          format: result.format,
           styleId: result.styleId,
           seed: result.seed,
           songId: currentSong.id,

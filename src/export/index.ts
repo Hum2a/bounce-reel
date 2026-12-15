@@ -16,8 +16,11 @@ export {
 export {
   EXPORT_HEIGHT,
   EXPORT_WIDTH,
+  ensureAacEncoder,
   exportStyleVideo,
+  pickEncodePlan,
   slugify,
+  type ExportFormat,
   type ExportProgress,
   type StyleExportInput,
   type StyleExportResult,
