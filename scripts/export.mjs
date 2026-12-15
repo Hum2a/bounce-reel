@@ -8,6 +8,7 @@
  *   npm run export -- --style plinko --seed 42 --song ode-to-joy --out out/plinko.mp4
  *   npm run export -- --style grow --seed 7 --midi melody.mid --theme sunset --out out/grow.mp4
  *   npm run export -- --style classic --notes '[60,64,67]' --title Probe --out probe.mp4 --json
+ *   npm run export -- --jobs jobs.json [--concurrency 1]
  */
 import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
@@ -16,15 +17,27 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, rename, unlink, writeFile, access } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  buildResultsSummary,
+  jobToCliOptions,
+  loadExportJobSpec,
+  mapPool,
+} from './export-job-spec.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, '..');
 
 const USAGE = `Usage:
   npm run export -- --out <file> [options]
+  npm run export -- --jobs <file> [--concurrency <n>] [options]
 
-Required:
+Single export — required:
   --out <path>              Output video path (prefer .mp4)
+
+Batch export:
+  --jobs <file>             JSON job spec (see docs/export-job.schema.json)
+  --concurrency <n>         Parallel jobs (default 1). One failing job does not abort the rest.
+  --results <path>          Where to write results.json (default: next to the jobs file)
 
 Song source (pick one, or omit to use the app default):
   --song <id>               Built-in / Persona song id (e.g. ode-to-joy)
@@ -45,11 +58,12 @@ Export options:
 
 Server:
   --url <url>               Use an already-running site (skip local preview)
-  --json                    Print result metadata JSON to stdout
+  --json                    Print result metadata JSON to stdout (single export, or batch summary)
 
 Examples:
   npm run export -- --style plinko --seed 42 --song ode-to-joy --out out/plinko.mp4
   npm run export -- --style grow --seed 7 --midi melody.mid --theme sunset --out out/grow.mp4 --json
+  npm run export -- --jobs jobs.json --concurrency 2
 `;
 
 function fail(message, code = 1) {
@@ -74,6 +88,9 @@ function parseBoolFlag(name, value) {
 function parseArgs(argv) {
   const out = {
     out: null,
+    jobs: null,
+    results: null,
+    concurrency: 1,
     url: null,
     json: false,
     style: undefined,
@@ -84,6 +101,7 @@ function parseArgs(argv) {
     title: undefined,
     theme: undefined,
     format: 'mp4',
+    formatExplicit: false,
     shrink: undefined,
     styleParams: undefined,
     gravity: undefined,
@@ -119,6 +137,21 @@ function parseArgs(argv) {
       case '--out':
         out.out = path.resolve(read());
         break;
+      case '--jobs':
+        out.jobs = path.resolve(read());
+        break;
+      case '--results':
+        out.results = path.resolve(read());
+        break;
+      case '--concurrency': {
+        const raw = read();
+        const n = Number(raw);
+        if (!Number.isInteger(n) || n < 1) {
+          fail(`--concurrency must be a positive integer (got "${raw}").`);
+        }
+        out.concurrency = n;
+        break;
+      }
       case '--url':
         out.url = read();
         break;
@@ -165,6 +198,7 @@ function parseArgs(argv) {
           fail(`--format must be "mp4" or "auto" (got "${raw}").`);
         }
         out.format = raw;
+        out.formatExplicit = true;
         break;
       }
       case '--shrink':
@@ -224,7 +258,38 @@ function parseArgs(argv) {
     }
   }
 
-  if (!out.out) fail(`--out is required.\n\n${USAGE}`);
+  if (out.jobs) {
+    if (out.out) fail('Use either --jobs or --out, not both.');
+    if (!existsSync(out.jobs)) fail(`Jobs file not found: ${out.jobs}`);
+    // Per-job options live in the JSON; ignore stray single-export song flags with a clear error
+    // if the user mixed modes unintentionally.
+    const singleOnly = [
+      out.style,
+      out.seed,
+      out.song,
+      out.midi,
+      out.notes,
+      out.title,
+      out.theme,
+      out.shrink,
+      out.styleParams,
+      out.gravity,
+      out.speed,
+      out.bounciness,
+      out.circleSize,
+      out.ballColour,
+      out.trail,
+      out.trailLength,
+      out.flash,
+      out.volume,
+    ].some((v) => v !== undefined);
+    if (singleOnly || out.formatExplicit) {
+      fail('With --jobs, put export options (including format) in the JSON file (defaults / per-job), not on the CLI.');
+    }
+    return out;
+  }
+
+  if (!out.out) fail(`--out or --jobs is required.\n\n${USAGE}`);
 
   const sources = [out.song, out.midi, out.notes].filter((v) => v !== undefined);
   if (sources.length > 1) {
@@ -592,7 +657,8 @@ async function writeOutput(page, cli, meta, download) {
     }
 
     if (!probe || !isFinalMp4H264Aac(probe)) {
-      fail(
+      // Throw (do not process.exit) so batch mode can continue other jobs.
+      throw new Error(
         `Expected final file to be MP4 with h264+aac; got ` +
           `container=${probe?.isMp4 ? 'mp4' : 'other'} video=${probe?.videoCodec} audio=${probe?.audioCodec}`,
       );
@@ -633,6 +699,99 @@ async function writeOutput(page, cli, meta, download) {
   };
 }
 
+async function openExportPage(browser, baseUrl) {
+  const page = await browser.newPage();
+  page.on('pageerror', (err) => {
+    process.stderr.write(`PAGEERROR: ${err.message}\n`);
+  });
+  await page.goto(baseUrl, { waitUntil: 'networkidle' });
+  await page.waitForFunction(() => typeof window.__bounceReel?.exportVideo === 'function', null, {
+    timeout: 60_000,
+  });
+  return page;
+}
+
+async function runSingleExport(browser, baseUrl, cli) {
+  const page = await openExportPage(browser, baseUrl);
+  try {
+    const { meta, download } = await exportInPage(page, cli);
+    return await writeOutput(page, cli, meta, download);
+  } finally {
+    await page.close().catch(() => {});
+  }
+}
+
+async function runBatchExport(browser, baseUrl, cli) {
+  const { jobs, baseDir } = await loadExportJobSpec(cli.jobs);
+  const resultsPath = cli.results ?? path.join(baseDir, 'results.json');
+
+  process.stderr.write(
+    `Batch: ${jobs.length} job(s) from ${cli.jobs} (concurrency ${cli.concurrency})\n`,
+  );
+
+  const pooled = await mapPool(jobs, cli.concurrency, async (job) => {
+    const started = Date.now();
+    process.stderr.write(`→ [${job.id}] ${job.out}\n`);
+    try {
+      const jobCli = jobToCliOptions(job);
+      const result = await runSingleExport(browser, baseUrl, jobCli);
+      const elapsedMs = Date.now() - started;
+      process.stderr.write(
+        `✓ [${job.id}] ${result.path} (${result.format}, ${result.codecs.video}+${result.codecs.audio}, ` +
+          `${result.duration.toFixed(2)}s video, ${elapsedMs}ms wall)\n`,
+      );
+      return {
+        id: job.id,
+        status: 'ok',
+        file: result.path,
+        duration: result.duration,
+        elapsedMs,
+        mimeType: result.mimeType,
+        format: result.format,
+        codecs: result.codecs,
+        styleId: result.styleId,
+        seed: result.seed,
+        songId: result.songId,
+        error: null,
+      };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      process.stderr.write(`✗ [${job.id}] ${message}\n`);
+      return {
+        id: job.id,
+        status: 'error',
+        file: job.out,
+        duration: null,
+        elapsedMs: Date.now() - started,
+        mimeType: null,
+        format: job.format ?? null,
+        codecs: null,
+        styleId: job.style ?? null,
+        seed: job.seed ?? null,
+        songId: job.song ?? null,
+        error: message,
+      };
+    }
+  });
+
+  const entries = pooled.map((outcome) => {
+    if (!outcome.ok) {
+      // mapPool only fails if the worker itself threw before returning an entry.
+      throw outcome.error;
+    }
+    return outcome.value;
+  });
+
+  const summary = buildResultsSummary(entries);
+  await mkdir(path.dirname(resultsPath), { recursive: true });
+  await writeFile(resultsPath, `${JSON.stringify(summary, null, 2)}\n`);
+  process.stderr.write(
+    `Wrote ${resultsPath} (${summary.succeeded} ok, ${summary.failed} failed)\n`,
+  );
+
+  return { summary, resultsPath };
+}
+
 async function main() {
   const cli = parseArgs(process.argv.slice(2));
 
@@ -647,26 +806,23 @@ async function main() {
       : (server = await startPreviewServer()).url;
 
     browser = await launchBrowser();
-    const page = await browser.newPage();
-    page.on('pageerror', (err) => {
-      process.stderr.write(`PAGEERROR: ${err.message}\n`);
-    });
 
-    await page.goto(baseUrl, { waitUntil: 'networkidle' });
-    await page.waitForFunction(() => typeof window.__bounceReel?.exportVideo === 'function', null, {
-      timeout: 60_000,
-    });
-
-    const { meta, download } = await exportInPage(page, cli);
-    const result = await writeOutput(page, cli, meta, download);
-
-    if (cli.json) {
-      process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+    if (cli.jobs) {
+      const { summary } = await runBatchExport(browser, baseUrl, cli);
+      if (cli.json) {
+        process.stdout.write(`${JSON.stringify(summary, null, 2)}\n`);
+      }
+      if (summary.failed > 0) exitCode = 1;
     } else {
-      process.stderr.write(
-        `Wrote ${result.path} (${result.mimeType}, ${result.width}x${result.height}, ` +
-          `${result.duration.toFixed(2)}s, ${result.codecs.video}+${result.codecs.audio})\n`,
-      );
+      const result = await runSingleExport(browser, baseUrl, cli);
+      if (cli.json) {
+        process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+      } else {
+        process.stderr.write(
+          `Wrote ${result.path} (${result.mimeType}, ${result.format}, ${result.width}x${result.height}, ` +
+            `${result.duration.toFixed(2)}s, ${result.codecs.video}+${result.codecs.audio})\n`,
+        );
+      }
     }
   } catch (err) {
     process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);

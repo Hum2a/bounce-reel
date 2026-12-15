@@ -25,7 +25,7 @@
     "catalogue": "node scripts/catalogue.mjs",
     "deploy": "wrangler deploy -c wrangler.worker.toml",
     "dev": "vite",
-    "export": "node scripts/export.mjs",
+    "export": "node --experimental-strip-types scripts/export.mjs",
     "preview": "vite preview",
     "test": "vitest run"
   },
