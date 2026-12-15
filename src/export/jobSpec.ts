@@ -8,7 +8,9 @@ import path from 'node:path';
 
 export const SUPPORTED_VERSION = 1 as const;
 export const THEME_IDS = ['dark', 'light', 'sunset', 'christmas'] as const;
-export const FORMAT_IDS = ['mp4', 'webm'] as const;
+/** Matches CLI / AutomationExportRequest: mp4 (H.264+AAC) or auto (browser best). */
+export const FORMAT_IDS = ['mp4', 'auto'] as const;
+export const DEFAULT_FORMAT = 'mp4' as const;
 
 const OPTION_KEYS = [
   'style',
@@ -74,6 +76,9 @@ export interface JobResultEntry {
   duration: number | null;
   elapsedMs?: number | null;
   mimeType?: string | null;
+  /** Final container after encode/remux (e.g. mp4). */
+  format?: string | null;
+  codecs?: { video: string; audio: string } | null;
   styleId?: string | null;
   seed?: number | null;
   songId?: string | null;
@@ -89,6 +94,8 @@ export interface CliExportOptions {
   notes?: number[];
   title?: string;
   theme?: string;
+  /** mp4 (default) or auto — passed through to exportVideo / CLI remux. */
+  format: 'mp4' | 'auto';
   shrink?: boolean;
   styleParams?: Record<string, unknown>;
   gravity?: number;
@@ -294,6 +301,10 @@ export function mergeJobWithDefaults(
   }
   delete merged.shrinking;
 
+  if (merged.format === undefined) {
+    merged.format = DEFAULT_FORMAT;
+  }
+
   const jobRecord = job as unknown as Record<string, unknown>;
   const jobSources = (['song', 'midi', 'notes'] as const).filter((k) => jobRecord[k] !== undefined);
   if (jobSources.length === 1) {
@@ -317,8 +328,10 @@ export function resolveJobPaths(job: ExportJob, baseDir: string): ExportJob {
   if (typeof next.out === 'string') {
     let out = path.isAbsolute(next.out) ? next.out : path.resolve(baseDir, next.out);
     const ext = path.extname(out);
-    if (!ext && next.format) {
-      out = `${out}.${next.format}`;
+    // format "auto" is not a file extension; prefer .mp4 when out has no extension.
+    if (!ext) {
+      const containerExt = next.format === 'auto' || !next.format ? 'mp4' : next.format;
+      out = `${out}.${containerExt}`;
     }
     next.out = out;
   }
@@ -327,8 +340,10 @@ export function resolveJobPaths(job: ExportJob, baseDir: string): ExportJob {
 
 /** Convert a resolved merged job into the CLI shape used by the exporter. */
 export function jobToCliOptions(job: ExportJob): CliExportOptions {
+  const format = job.format === 'auto' ? 'auto' : DEFAULT_FORMAT;
   const cli: CliExportOptions = {
     out: job.out,
+    format,
   };
   if (job.style !== undefined) cli.style = job.style;
   if (job.seed !== undefined) cli.seed = job.seed;

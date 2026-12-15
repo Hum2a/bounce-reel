@@ -119,7 +119,35 @@ describe('mergeJobWithDefaults + resolveJobPaths + jobToCliOptions', () => {
     expect(cli.style).toBe('plinko');
     expect(cli.song).toBe('ode-to-joy');
     expect(cli.theme).toBe('dark');
-    expect('format' in cli).toBe(false);
+    expect(cli.format).toBe('mp4');
+  });
+
+  it('defaults format to mp4 when omitted', () => {
+    const merged = mergeJobWithDefaults({}, { id: 'a', out: 'a.mp4', style: 'classic' });
+    expect(merged.format).toBe('mp4');
+    expect(jobToCliOptions(merged).format).toBe('mp4');
+  });
+
+  it('honours per-job format=auto over defaults', () => {
+    const merged = mergeJobWithDefaults(
+      { format: 'mp4' },
+      { id: 'a', out: 'out/a', format: 'auto', song: 'ode-to-joy' },
+    );
+    expect(merged.format).toBe('auto');
+    const resolved = resolveJobPaths(merged, '/jobs');
+    expect(resolved.out).toBe(path.resolve('/jobs/out/a.mp4'));
+    expect(jobToCliOptions(resolved).format).toBe('auto');
+  });
+
+  it('rejects unknown format ids', () => {
+    const result = validateExportJobSpec({
+      version: 1,
+      jobs: [{ id: 'x', out: 'x.mp4', format: 'webm' }],
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.errors.some((e: string) => e.includes('format'))).toBe(true);
+    }
   });
 
   it('normalizes shrinking to shrink', () => {
@@ -243,5 +271,6 @@ describe('deterministic seed wiring', () => {
     );
     expect(a).toEqual(b);
     expect(a.seed).toBe(99);
+    expect(a.format).toBe('mp4');
   });
 });

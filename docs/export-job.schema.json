@@ -65,8 +65,9 @@
         },
         "format": {
           "type": "string",
-          "enum": ["mp4", "webm"],
-          "description": "Preferred container hint. Used when out has no extension; the encoder may still fall back by platform."
+          "enum": ["mp4", "auto"],
+          "default": "mp4",
+          "description": "Container preference. mp4 (default) targets H.264+AAC (CLI remuxes via ffmpeg if needed). auto uses the browser's best encoder. When out has no extension, .mp4 is appended."
         },
         "shrink": {
           "type": "boolean",

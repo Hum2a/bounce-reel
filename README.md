@@ -227,16 +227,17 @@ The script builds `dist/` if needed, starts `vite preview` on a free port (or us
 ```bash
 npm run export -- --style plinko --seed 42 --song ode-to-joy --out out/plinko.mp4
 npm run export -- --style grow --seed 7 --midi melody.mid --theme sunset --out out/grow.mp4
-npm run export -- --style classic --notes '[60,64,67,72]' --title Probe --out probe.webm --json
+npm run export -- --style classic --notes '[60,64,67,72]' --title Probe --out probe.mp4 --json
 npm run export -- --jobs jobs.json --concurrency 2
 ```
 
 Useful flags: `--style`, `--seed`, `--song`, `--midi`, `--notes`, `--title`,
-`--theme`, `--shrink`, `--style-params`, physics overrides (`--gravity`,
-`--speed`, …), `--out`, `--url`, `--json` (prints filename, mimeType, duration,
-styleId, seed, codecs). On bad input the process exits non-zero with a message
-on stderr. Linux may write WebM until the MP4 encoder path is available; Windows
-usually gets MP4.
+`--theme`, `--format` (`mp4` default, or `auto`), `--shrink`, `--style-params`,
+physics overrides (`--gravity`, `--speed`, …), `--out`, `--url`, `--json`
+(prints filename, mimeType, format, duration, styleId, seed, codecs). On bad
+input the process exits non-zero with a message on stderr. Output defaults to
+MP4 (H.264 + AAC), including on Linux (WASM AAC polyfill when the browser lacks
+native AAC; the CLI remuxes via ffmpeg if needed).
 
 ### Batch job spec (`--jobs`)
 
@@ -256,8 +257,9 @@ them in one CLI invocation. Schema:
 ```
 
 `npm run export -- --jobs jobs.json [--concurrency 1] [--results path]`. Paths in
-the file are relative to the jobs file. The batch writes each video plus a
-`results.json` summary (per-job status, file, duration, error). One failing job
+the file are relative to the jobs file. Per-job / `defaults.format` is `mp4` or
+`auto` (default `mp4`). The batch writes each video plus a `results.json`
+summary (per-job status, file, duration, format, codecs, error). One failing job
 does not abort the rest; the process exit code is non-zero if any failed. The
 same spec with the same seeds is deterministic — re-running produces the same
 videos.
@@ -295,8 +297,8 @@ flattening, auditions and style timelines are pure Vitest units.
 
 ## Known limitations
 
-- Export needs WebCodecs (H.264+AAC or VP9+Opus). There is no MediaRecorder
-  fallback.
+- Export targets MP4 (H.264+AAC) by default; `format: 'auto'` can fall back to
+  VP9/AV1+Opus WebM. There is no MediaRecorder fallback.
 - MIDI flattening is deliberately simple: one melody line, top note of each
   chord, no rests or held-note timing — bounces set the tempo.
 - Very long MIDI files make very long videos; there is no trim control yet.
