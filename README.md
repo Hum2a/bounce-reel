@@ -228,6 +228,7 @@ The script builds `dist/` if needed, starts `vite preview` on a free port (or us
 npm run export -- --style plinko --seed 42 --song ode-to-joy --out out/plinko.mp4
 npm run export -- --style grow --seed 7 --midi melody.mid --theme sunset --out out/grow.mp4
 npm run export -- --style classic --notes '[60,64,67,72]' --title Probe --out probe.webm --json
+npm run export -- --jobs jobs.json --concurrency 2
 ```
 
 Useful flags: `--style`, `--seed`, `--song`, `--midi`, `--notes`, `--title`,
@@ -236,6 +237,30 @@ Useful flags: `--style`, `--seed`, `--song`, `--midi`, `--notes`, `--title`,
 styleId, seed, codecs). On bad input the process exits non-zero with a message
 on stderr. Linux may write WebM until the MP4 encoder path is available; Windows
 usually gets MP4.
+
+### Batch job spec (`--jobs`)
+
+For many Shorts (or to reproduce a set later), describe exports in JSON and run
+them in one CLI invocation. Schema:
+[`docs/export-job.schema.json`](docs/export-job.schema.json).
+
+```json
+{
+  "version": 1,
+  "defaults": { "theme": "dark", "format": "mp4" },
+  "jobs": [
+    { "id": "mon", "style": "plinko", "seed": 42, "song": "ode-to-joy", "out": "out/mon.mp4" },
+    { "id": "tue", "style": "merge", "seed": 9, "notes": [60, 64, 67], "title": "Probe", "styleParams": { "tierCount": 5 }, "out": "out/tue.mp4" }
+  ]
+}
+```
+
+`npm run export -- --jobs jobs.json [--concurrency 1] [--results path]`. Paths in
+the file are relative to the jobs file. The batch writes each video plus a
+`results.json` summary (per-job status, file, duration, error). One failing job
+does not abort the rest; the process exit code is non-zero if any failed. The
+same spec with the same seeds is deterministic — re-running produces the same
+videos.
 
 ### In-page API
 
