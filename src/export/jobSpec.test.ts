@@ -165,6 +165,45 @@ describe('mergeJobWithDefaults + resolveJobPaths + jobToCliOptions', () => {
     expect(merged.midi).toBeUndefined();
     expect(merged.theme).toBe('sunset');
   });
+
+  it('passes midi path with optional title/composer overrides to the CLI shape', () => {
+    const merged = mergeJobWithDefaults(
+      { theme: 'dark' },
+      {
+        id: 'midi-job',
+        out: 'out/m.mp4',
+        midi: 'tunes/riff.mid',
+        title: 'Custom Title',
+        composer: 'Custom Composer',
+        style: 'classic',
+        seed: 3,
+      },
+    );
+    const resolved = resolveJobPaths(merged, '/jobs');
+    expect(resolved.midi).toBe(path.resolve('/jobs/tunes/riff.mid'));
+    const cli = jobToCliOptions(resolved);
+    expect(cli.midi).toBe(resolved.midi);
+    expect(cli.title).toBe('Custom Title');
+    expect(cli.composer).toBe('Custom Composer');
+    expect(cli.style).toBe('classic');
+    expect(cli.seed).toBe(3);
+  });
+
+  it('accepts empty composer to clear MIDI metadata', () => {
+    const result = validateExportJobSpec({
+      version: 1,
+      jobs: [
+        {
+          id: 'x',
+          out: 'x.mp4',
+          midi: 'a.mid',
+          title: 'Named',
+          composer: '',
+        },
+      ],
+    });
+    expect(result.ok).toBe(true);
+  });
 });
 
 describe('loadExportJobSpec', () => {

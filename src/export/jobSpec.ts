@@ -19,6 +19,7 @@ const OPTION_KEYS = [
   'midi',
   'notes',
   'title',
+  'composer',
   'theme',
   'format',
   'shrink',
@@ -42,6 +43,8 @@ export interface ExportJobOptions {
   midi?: string;
   notes?: number[];
   title?: string;
+  /** On-video composer for notes or MIDI (optional; overrides MIDI metadata). */
+  composer?: string;
   theme?: string;
   format?: string;
   shrink?: boolean;
@@ -93,6 +96,7 @@ export interface CliExportOptions {
   midi?: string;
   notes?: number[];
   title?: string;
+  composer?: string;
   theme?: string;
   /** mp4 (default) or auto — passed through to exportVideo / CLI remux. */
   format: 'mp4' | 'auto';
@@ -156,6 +160,10 @@ export function validateJobOptions(value: unknown, where = 'options'): string[] 
   checkString('song');
   checkString('midi');
   checkString('title');
+  // composer may be an empty string to clear MIDI metadata on purpose
+  if (value.composer !== undefined && typeof value.composer !== 'string') {
+    errors.push(`${pathLabel(where, 'composer')} must be a string.`);
+  }
   checkString('ballColour');
   checkNumber('gravity');
   checkNumber('speed');
@@ -311,8 +319,17 @@ export function mergeJobWithDefaults(
     for (const k of ['song', 'midi', 'notes'] as const) {
       if (k !== jobSources[0]) delete merged[k];
     }
+    // Keep explicit job title/composer; drop defaults so song/MIDI metadata can win
+    // unless the job set its own caption overrides.
     if (jobSources[0] !== 'notes' && job.title === undefined && defaults.title !== undefined) {
       delete merged.title;
+    }
+    if (
+      jobSources[0] !== 'notes' &&
+      job.composer === undefined &&
+      defaults.composer !== undefined
+    ) {
+      delete merged.composer;
     }
   }
 
@@ -351,6 +368,7 @@ export function jobToCliOptions(job: ExportJob): CliExportOptions {
   if (job.midi !== undefined) cli.midi = job.midi;
   if (job.notes !== undefined) cli.notes = job.notes;
   if (job.title !== undefined) cli.title = job.title;
+  if (job.composer !== undefined) cli.composer = job.composer;
   if (job.theme !== undefined) cli.theme = job.theme;
   if (job.shrink !== undefined) cli.shrink = job.shrink;
   if (job.styleParams !== undefined) cli.styleParams = job.styleParams;
