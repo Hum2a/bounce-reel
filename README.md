@@ -227,17 +227,23 @@ The script builds `dist/` if needed, starts `vite preview` on a free port (or us
 ```bash
 npm run export -- --style plinko --seed 42 --song ode-to-joy --out out/plinko.mp4
 npm run export -- --style grow --seed 7 --midi melody.mid --theme sunset --out out/grow.mp4
+npm run export -- --style classic --midi melody.mid --title "My Riff" --composer "Ada" --out out/riff.mp4
 npm run export -- --style classic --notes '[60,64,67,72]' --title Probe --out probe.mp4 --json
 npm run export -- --jobs jobs.json --concurrency 2
 ```
 
+`--midi` is parsed in Node with the same flattening as the UI upload (shared
+`src/midi.ts`). Use `--title` / `--composer` to set the on-video captions
+explicitly (otherwise MIDI metadata / the file name is used — never a fake
+"Uploaded MIDI" line).
+
 Useful flags: `--style`, `--seed`, `--song`, `--midi`, `--notes`, `--title`,
-`--theme`, `--format` (`mp4` default, or `auto`), `--shrink`, `--style-params`,
-physics overrides (`--gravity`, `--speed`, …), `--out`, `--url`, `--json`
-(prints filename, mimeType, format, duration, styleId, seed, codecs). On bad
-input the process exits non-zero with a message on stderr. Output defaults to
-MP4 (H.264 + AAC), including on Linux (WASM AAC polyfill when the browser lacks
-native AAC; the CLI remuxes via ffmpeg if needed).
+`--composer`, `--theme`, `--format` (`mp4` default, or `auto`), `--shrink`,
+`--style-params`, physics overrides (`--gravity`, `--speed`, …), `--out`,
+`--url`, `--json` (prints filename, mimeType, format, duration, styleId, seed,
+codecs). On bad input the process exits non-zero with a message on stderr.
+Output defaults to MP4 (H.264 + AAC), including on Linux (WASM AAC polyfill when
+the browser lacks native AAC; the CLI remuxes via ffmpeg if needed).
 
 ### Batch job spec (`--jobs`)
 
@@ -251,7 +257,8 @@ them in one CLI invocation. Schema:
   "defaults": { "theme": "dark", "format": "mp4" },
   "jobs": [
     { "id": "mon", "style": "plinko", "seed": 42, "song": "ode-to-joy", "out": "out/mon.mp4" },
-    { "id": "tue", "style": "merge", "seed": 9, "notes": [60, 64, 67], "title": "Probe", "styleParams": { "tierCount": 5 }, "out": "out/tue.mp4" }
+    { "id": "tue", "style": "merge", "seed": 9, "notes": [60, 64, 67], "title": "Probe", "styleParams": { "tierCount": 5 }, "out": "out/tue.mp4" },
+    { "id": "wed", "style": "classic", "seed": 1, "midi": "tunes/riff.mid", "title": "Riff", "composer": "Ada", "out": "out/wed.mp4" }
   ]
 }
 ```
@@ -269,7 +276,7 @@ videos.
 ```js
 const safe = window.__bounceReel.listSongs({ safeOnly: true });
 const result = await window.__bounceReel.exportVideo({
-  song: 'mountain-king', // or melody: { title, notes }
+  song: 'mountain-king', // or melody: { title, notes } or midiBase64 + optional title/composer
   style: 'grow',
   seed: 42,
   styleParams: { variant: 'ball', growth: 5 },
@@ -279,6 +286,10 @@ const result = await window.__bounceReel.exportVideo({
 // result.blob / result.base64 / result.notes / result.styleId / result.seed
 // result.songId / result.licence / result.safeToPost
 ```
+
+Pass a `.mid` file as `midiBase64` (standard base64) when calling the hook
+directly; use optional `title` / `composer` to override captions. Batch jobs use
+a `midi` file path instead (see the schema) — the CLI parses that path in Node.
 
 Catalogue helpers: `listSongs()`, `listStyles()`, `listThemes()`.
 
@@ -294,7 +305,9 @@ running rejects with `An export is already in progress…`.
 **Strict ids on automation.** `exportVideo` and `?export=1` reject unknown
 `style` / `theme` / `song` ids and invalid `styleParams` keys or ranges with a
 clear message, e.g. `Unknown style 'nope'. Valid: classic, ring-escape, …`.
-(Normal browsing still falls back to defaults for typos in the URL.)
+`song` is only checked when you pass a catalogue id — `melody` / `midiBase64`
+(and CLI `--midi`) are fine without one. Normal browsing still falls back to
+defaults for typos in the URL.
 
 Or deep-link it: `?export=1&song=cancan&style=ring-escape&seed=7`
 (optional `&timeoutMs=120000`). When the render finishes,

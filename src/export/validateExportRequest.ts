@@ -128,6 +128,9 @@ export function validateStyleParams(
 /**
  * Validate fields used by automated exports. Omits undefined fields.
  * Throws Error with a clear message listing valid ids / ranges.
+ *
+ * `song` is optional: melody / midiBase64 exports have no catalogue song id,
+ * so callers only pass `song` when using a built-in id.
  */
 export function validateExportRequest(input: ExportRequestValidationInput): void {
   if (input.style !== undefined) {

@@ -10,7 +10,28 @@
  * (nearly) the same moment, and keep only the top note of each group,
  * so one bounce always plays exactly one note.
  */
-import { Midi } from '@tonejs/midi';
+import * as ToneMidiNS from '@tonejs/midi';
+
+type MidiInstance = import('@tonejs/midi').Midi;
+type MidiConstructor = new (data?: ArrayBuffer | number[]) => MidiInstance;
+
+/**
+ * Resolve the Midi class across Vite/browser (named ESM export) and Node CLI
+ * (CJS default export via --experimental-strip-types).
+ */
+function getMidiConstructor(): MidiConstructor {
+  const ns = ToneMidiNS as {
+    Midi?: MidiConstructor;
+    default?: MidiConstructor | { Midi?: MidiConstructor };
+  };
+  if (typeof ns.Midi === 'function') return ns.Midi;
+  const d = ns.default;
+  if (typeof d === 'function') return d;
+  if (d && typeof d.Midi === 'function') return d.Midi;
+  throw new Error('Unable to load Midi from @tonejs/midi');
+}
+
+const Midi = getMidiConstructor();
 
 export interface RawNote {
   midi: number;
@@ -106,7 +127,7 @@ export interface ParsedMidiSong {
   sourceNoteCount: number;
 }
 
-/** Parse .mid bytes in the browser and extract the melody line. */
+/** Parse .mid bytes (browser or Node) and extract the melody line. */
 export function parseMidiFile(data: ArrayBuffer, fileName: string): ParsedMidiSong {
   const midi = new Midi(data);
   const tracks: RawTrack[] = midi.tracks.map((track) => ({
@@ -137,4 +158,53 @@ export function parseMidiFile(data: ArrayBuffer, fileName: string): ParsedMidiSo
     trackCount: tracks.filter((t) => t.notes.length > 0).length,
     sourceNoteCount: melody?.notes.length ?? 0,
   };
+}
+
+export interface MidiDisplayOverrides {
+  /** When set and non-empty after trim, replaces the parsed title. */
+  title?: string;
+  /**
+   * When provided (including empty string), replaces the parsed composer.
+   * Omit to keep MIDI metadata / empty composer.
+   */
+  composer?: string;
+}
+
+/** Apply explicit title/composer overrides without inventing placeholders. */
+export function applyMidiDisplayOverrides(
+  parsed: ParsedMidiSong,
+  overrides: MidiDisplayOverrides = {},
+): ParsedMidiSong {
+  const title = overrides.title?.trim() || parsed.title;
+  const composer =
+    overrides.composer !== undefined ? overrides.composer.trim() : parsed.composer;
+  return { ...parsed, title, composer };
+}
+
+/** Decode standard base64 into an ArrayBuffer (Node Buffer or browser atob). */
+export function base64ToArrayBuffer(base64: string): ArrayBuffer {
+  const cleaned = base64.replace(/\s/g, '');
+  if (typeof globalThis.Buffer !== 'undefined') {
+    const buf = globalThis.Buffer.from(cleaned, 'base64');
+    return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+  }
+  const bin = globalThis.atob(cleaned);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes.buffer;
+}
+
+/**
+ * Parse a MIDI file from base64 (automation hook). Same flattening as
+ * {@link parseMidiFile} / UI upload.
+ */
+export function parseMidiBase64(
+  base64: string,
+  options: MidiDisplayOverrides & { fileName?: string } = {},
+): ParsedMidiSong {
+  const parsed = parseMidiFile(
+    base64ToArrayBuffer(base64),
+    options.fileName ?? 'upload.mid',
+  );
+  return applyMidiDisplayOverrides(parsed, options);
 }

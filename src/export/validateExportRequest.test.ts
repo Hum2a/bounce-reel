@@ -43,6 +43,16 @@ describe('validateExportRequest', () => {
     ).not.toThrow();
   });
 
+  it('allows omitting song for melody / midiBase64 exports', () => {
+    expect(() =>
+      validateExportRequest({
+        style: 'classic',
+        theme: 'dark',
+        // no song — MIDI and custom melody paths have no catalogue id
+      }),
+    ).not.toThrow();
+  });
+
   it('rejects unknown styleParam keys', () => {
     expect(() =>
       validateExportRequest({

@@ -13,7 +13,7 @@ import {
   type Song,
   type SongCatalogueEntry,
 } from '../notes';
-import { parseMidiFile } from '../midi';
+import { parseMidiBase64, parseMidiFile } from '../midi';
 import { PianoSynth } from '../audio';
 import { playAudition, type AuditionHandle } from '../preview';
 import {
@@ -110,6 +110,16 @@ export interface AutomationExportRequest {
   /** Built-in song id (e.g. 'canon', 'mountain-king'). Preferred over copying notes. */
   song?: string;
   melody?: AutomationMelody;
+  /**
+   * Raw .mid/.midi file as standard base64. Parsed with the same flattening as
+   * UI upload (`parseMidiFile`). Mutually exclusive with `song` and `melody`.
+   * Optional `title` / `composer` override on-video captions.
+   */
+  midiBase64?: string;
+  /** On-video title override when using `midiBase64`. */
+  title?: string;
+  /** On-video composer override when using `midiBase64` (empty clears it). */
+  composer?: string;
   styleParams?: Record<string, unknown>;
   gravity?: number;
   speed?: number;
@@ -680,7 +690,15 @@ export function createBounceEngine(
     request: AutomationExportRequest = {},
   ): Promise<AutomationExportResponse> {
     try {
+      const songSources = [request.song, request.melody, request.midiBase64].filter(
+        (v) => v !== undefined && v !== null && v !== '',
+      );
+      if (songSources.length > 1) {
+        throw new Error('Use only one of song, melody, or midiBase64.');
+      }
+
       // Strict: reject unknown ids / bad styleParams before mutating engine state.
+      // Song id is only checked when provided — melody / midiBase64 have no catalogue id.
       validateExportRequest({
         style: request.style,
         theme: request.theme,
@@ -695,6 +713,16 @@ export function createBounceEngine(
         callbacks.onSongsChange(songs, song.id);
       } else if (request.melody) {
         loadMelody(request.melody);
+      } else if (request.midiBase64) {
+        const parsed = parseMidiBase64(request.midiBase64, {
+          title: request.title,
+          composer: request.composer,
+        });
+        loadMelody({
+          title: parsed.title,
+          composer: parsed.composer,
+          notes: parsed.notes,
+        });
       }
       if (request.style) setStyle(request.style, request.seed);
       else if (request.seed !== undefined) setSeed(request.seed);

@@ -46,7 +46,7 @@
         "midi": {
           "type": "string",
           "minLength": 1,
-          "description": "Path to a .mid file (relative to the job file, or absolute). Mutually exclusive with song and notes."
+          "description": "Path to a .mid/.midi file (relative to the job file, or absolute). Parsed in Node with the same melody flattening as the UI upload. Mutually exclusive with song and notes. Optional title/composer override the file metadata."
         },
         "notes": {
           "type": "array",
@@ -57,7 +57,11 @@
         "title": {
           "type": "string",
           "minLength": 1,
-          "description": "On-video title when using notes (required with notes)."
+          "description": "On-video title. Required with notes; optional override when using midi."
+        },
+        "composer": {
+          "type": "string",
+          "description": "On-video composer/subtitle. Optional for notes or midi (overrides MIDI metadata; empty string clears it)."
         },
         "theme": {
           "type": "string",
