@@ -19,6 +19,7 @@ as a 1080&times;1920 vertical video ready for Shorts, Reels and TikTok.</p>
 [Styles](#styles) &nbsp;·&nbsp;
 [Run locally](#run-it-locally) &nbsp;·&nbsp;
 [Export API](#headless--automation-export) &nbsp;·&nbsp;
+[Agents](AGENTS.md) &nbsp;·&nbsp;
 [Persona 5 tunes](#persona-5-note-sequences)
 
 </div>
@@ -217,6 +218,9 @@ npm run deploy
 ```
 
 ## Headless / automation export
+
+Full agent guide (styles, URL params, CLI, job specs, progress/errors, licensing):
+[`AGENTS.md`](AGENTS.md).
 
 ### CLI (`npm run export`)
 
