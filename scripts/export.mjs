@@ -6,7 +6,7 @@
  * calls window.__bounceReel.exportVideo(...), and writes the bytes to --out.
  *
  *   npm run export -- --style plinko --seed 42 --song ode-to-joy --out out/plinko.mp4
- *   npm run export -- --style grow --seed 7 --midi melody.mid --theme sunset --out out/grow.mp4
+ *   npm run export -- --style grow --seed 7 --midi melody.mid --title "Riff" --composer "Ada" --out out/grow.mp4
  *   npm run export -- --style classic --notes '[60,64,67]' --title Probe --out probe.mp4 --json
  *   npm run export -- --jobs jobs.json [--concurrency 1]
  */
@@ -23,6 +23,7 @@ import {
   loadExportJobSpec,
   mapPool,
 } from './export-job-spec.mjs';
+import { applyMidiDisplayOverrides, parseMidiFile } from './midi.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, '..');
@@ -41,9 +42,10 @@ Batch export:
 
 Song source (pick one, or omit to use the app default):
   --song <id>               Built-in / Persona song id (e.g. ode-to-joy)
-  --midi <file>             Local .mid file to load in the page
+  --midi <file>             Local .mid file (parsed in Node; same flattening as UI upload)
   --notes <json>            JSON array of MIDI note numbers
-  --title <text>            Title for --notes (required with --notes)
+  --title <text>            Title for --notes (required) or override for --midi
+  --composer <text>         Composer line for --notes or --midi (optional)
 
 Export options:
   --style <id>              Style id (e.g. plinko, grow, classic)
@@ -99,6 +101,7 @@ function parseArgs(argv) {
     midi: undefined,
     notes: undefined,
     title: undefined,
+    composer: undefined,
     theme: undefined,
     format: 'mp4',
     formatExplicit: false,
@@ -189,6 +192,9 @@ function parseArgs(argv) {
       case '--title':
         out.title = read();
         break;
+      case '--composer':
+        out.composer = read();
+        break;
       case '--theme':
         out.theme = read();
         break;
@@ -270,6 +276,7 @@ function parseArgs(argv) {
       out.midi,
       out.notes,
       out.title,
+      out.composer,
       out.theme,
       out.shrink,
       out.styleParams,
@@ -419,16 +426,40 @@ async function launchBrowser() {
   }
 }
 
-function buildExportRequest(cli) {
+/** Parse a local .mid in Node (shared src/midi.ts) into an automation melody. */
+async function melodyFromMidiFile(midiPath, overrides = {}) {
+  const bytes = await readFile(midiPath);
+  const buffer = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+  const parsed = applyMidiDisplayOverrides(
+    parseMidiFile(buffer, path.basename(midiPath)),
+    overrides,
+  );
+  return {
+    title: parsed.title,
+    composer: parsed.composer,
+    notes: parsed.notes,
+  };
+}
+
+async function buildExportRequest(cli) {
   const request = {};
   if (cli.style !== undefined) request.style = cli.style;
   if (cli.seed !== undefined) request.seed = cli.seed;
   if (cli.song !== undefined) request.song = cli.song;
-  if (cli.notes !== undefined) {
+  if (cli.midi) {
+    // Prefer Node-side parse + melody so title/composer overrides work and we
+    // never simulate a UI upload ("Uploaded MIDI"). Agents calling the page API
+    // directly can still pass midiBase64 to exportVideo.
+    request.melody = await melodyFromMidiFile(cli.midi, {
+      title: cli.title,
+      composer: cli.composer,
+    });
+  } else if (cli.notes !== undefined) {
     request.melody = {
       title: cli.title,
       notes: cli.notes,
     };
+    if (cli.composer !== undefined) request.melody.composer = cli.composer;
   }
   if (cli.theme !== undefined) request.theme = cli.theme;
   if (cli.format !== undefined) request.format = cli.format;
@@ -444,26 +475,6 @@ function buildExportRequest(cli) {
   if (cli.flash !== undefined) request.flash = cli.flash;
   if (cli.volume !== undefined) request.volume = cli.volume;
   return request;
-}
-
-async function loadMidiInPage(page, midiPath, title) {
-  if (title?.trim()) {
-    process.stderr.write(
-      'Note: --title with --midi is ignored; the MIDI file name/metadata sets the on-video title.\n',
-    );
-  }
-  const bytes = await readFile(midiPath);
-  const midiName = path.basename(midiPath);
-  await page.evaluate(
-    async ({ b64, name }) => {
-      const bin = atob(b64);
-      const arr = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-      const file = new File([arr], name, { type: 'audio/midi' });
-      await window.__bounceReel.loadMidiFile(file);
-    },
-    { b64: bytes.toString('base64'), name: midiName },
-  );
 }
 
 async function triggerBrowserExport(page, request) {
@@ -531,11 +542,7 @@ async function writeUploadSidecar(videoPath, upload, codecs) {
 }
 
 async function exportInPage(page, cli) {
-  const request = buildExportRequest(cli);
-
-  if (cli.midi) {
-    await loadMidiInPage(page, cli.midi, cli.title);
-  }
+  const request = await buildExportRequest(cli);
 
   try {
     return await triggerBrowserExport(page, request);
