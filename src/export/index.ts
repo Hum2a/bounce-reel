@@ -25,3 +25,15 @@ export {
   type StyleExportInput,
   type StyleExportResult,
 } from './encode';
+export {
+  SUGGESTED_TITLE_MAX_CHARS,
+  buildSuggestedCopy,
+  buildSuggestedTitle,
+  buildUploadMetadata,
+  type BuildSuggestedCopyInput,
+  type BuildUploadMetadataInput,
+  type SuggestedUploadCopy,
+  type UploadMetadata,
+  type UploadSongInfo,
+  type UploadStyleInfo,
+} from './uploadMetadata';
