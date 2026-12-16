@@ -273,6 +273,7 @@ const result = await window.__bounceReel.exportVideo({
   style: 'grow',
   seed: 42,
   styleParams: { variant: 'ball', growth: 5 },
+  timeoutMs: 120_000, // optional; aborts with a TimeoutError
   onProgress: ({ phase, ratio, message }) => console.log(phase, ratio, message),
 });
 // result.blob / result.base64 / result.notes / result.styleId / result.seed
@@ -281,9 +282,26 @@ const result = await window.__bounceReel.exportVideo({
 
 Catalogue helpers: `listSongs()`, `listStyles()`, `listThemes()`.
 
-Or deep-link it: `?export=1&song=cancan&style=ring-escape&seed=7`. When the render finishes,
+**Progress without a callback.** Every export also mirrors the latest progress to
+`window.__bounceReelProgress` (`{ phase, ratio, frame, frameCount, message }`) and
+dispatches a `bouncereel:progress` `CustomEvent` (same payload on `event.detail`).
+Agents can poll the global or `addEventListener('bouncereel:progress', …)`.
+
+**Cancel.** Call `window.__bounceReel.cancelExport()` to abort an in-flight
+export (same as the UI Cancel button). Starting a second export while one is
+running rejects with `An export is already in progress…`.
+
+**Strict ids on automation.** `exportVideo` and `?export=1` reject unknown
+`style` / `theme` / `song` ids and invalid `styleParams` keys or ranges with a
+clear message, e.g. `Unknown style 'nope'. Valid: classic, ring-escape, …`.
+(Normal browsing still falls back to defaults for typos in the URL.)
+
+Or deep-link it: `?export=1&song=cancan&style=ring-escape&seed=7`
+(optional `&timeoutMs=120000`). When the render finishes,
 `document.documentElement.dataset.exportReady === '1'` and
-`window.__bounceReelLastExport` holds the payload.
+`window.__bounceReelLastExport` holds the payload. On failure,
+`dataset.exportReady === 'error'` and `window.__bounceReelLastError` is
+`{ message, name }` so an agent can read what went wrong.
 
 ## Stack
 

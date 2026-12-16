@@ -25,3 +25,15 @@ export {
   type StyleExportInput,
   type StyleExportResult,
 } from './encode';
+export {
+  describeStyleParams,
+  listValidSongIds,
+  listValidStyleIds,
+  listValidThemeIds,
+  requireSongId,
+  requireStyleById,
+  requireThemeById,
+  validateExportRequest,
+  validateStyleParams,
+  type ExportRequestValidationInput,
+} from './validateExportRequest';
