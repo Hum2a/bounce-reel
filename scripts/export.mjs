@@ -496,10 +496,38 @@ async function triggerBrowserExport(page, request) {
       audioCodec: out.audioCodec,
       format: out.format,
       noteCount: out.notes.length,
+      // Upload metadata block from exportVideo (title/description/hashtags + song/style).
+      upload: out.upload,
     };
   }, request);
   const download = await downloadPromise;
   return { meta, download };
+}
+
+/** Sidecar path next to the video: `out/foo.mp4` → `out/foo.json`. */
+function uploadSidecarPath(videoPath) {
+  const ext = path.extname(videoPath);
+  return ext ? `${videoPath.slice(0, -ext.length)}.json` : `${videoPath}.json`;
+}
+
+/**
+ * Write `<out>.json` next to the video. Prefer the in-page `upload` block;
+ * refresh codecs after any CLI remux so the sidecar matches the final file.
+ */
+async function writeUploadSidecar(videoPath, upload, codecs) {
+  if (!upload || typeof upload !== 'object') {
+    throw new Error('Export finished but upload metadata was missing from the result.');
+  }
+  const payload = {
+    ...upload,
+    codecs: {
+      video: codecs?.video ?? upload.codecs?.video,
+      audio: codecs?.audio ?? upload.codecs?.audio,
+    },
+  };
+  const jsonPath = uploadSidecarPath(videoPath);
+  await writeFile(jsonPath, `${JSON.stringify(payload, null, 2)}\n`);
+  return jsonPath;
 }
 
 async function exportInPage(page, cli) {
@@ -684,9 +712,23 @@ async function writeOutput(page, cli, meta, download) {
     }
   }
 
+  const codecs = {
+    video: videoCodec,
+    audio: audioCodec,
+  };
+  const upload = meta.upload
+    ? {
+        ...meta.upload,
+        duration: meta.duration,
+        codecs,
+      }
+    : null;
+  const sidecarPath = await writeUploadSidecar(finalPath, upload, codecs);
+
   return {
     filename: path.basename(finalPath),
     path: finalPath,
+    sidecar: sidecarPath,
     mimeType,
     width,
     height,
@@ -699,10 +741,8 @@ async function writeOutput(page, cli, meta, download) {
     licence: meta.licence,
     safeToPost: meta.safeToPost,
     format: wantMp4 ? 'mp4' : meta.format || cli.format,
-    codecs: {
-      video: videoCodec,
-      audio: audioCodec,
-    },
+    codecs,
+    upload,
     noteCount: meta.noteCount,
   };
 }
@@ -752,6 +792,7 @@ async function runBatchExport(browser, baseUrl, cli) {
         id: job.id,
         status: 'ok',
         file: result.path,
+        sidecar: result.sidecar,
         duration: result.duration,
         elapsedMs,
         mimeType: result.mimeType,
@@ -769,6 +810,7 @@ async function runBatchExport(browser, baseUrl, cli) {
         id: job.id,
         status: 'error',
         file: job.out,
+        sidecar: null,
         duration: null,
         elapsedMs: Date.now() - started,
         mimeType: null,

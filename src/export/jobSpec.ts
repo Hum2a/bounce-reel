@@ -73,6 +73,8 @@ export interface JobResultEntry {
   id: string;
   status: 'ok' | 'error';
   file: string;
+  /** Path to the `<out>.json` upload-metadata sidecar when status is ok. */
+  sidecar?: string | null;
   duration: number | null;
   elapsedMs?: number | null;
   mimeType?: string | null;

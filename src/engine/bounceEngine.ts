@@ -32,12 +32,14 @@ import {
 } from '../styles';
 import {
   PHYSICS_SUBSTEP,
+  buildUploadMetadata,
   exportStyleVideo,
   requireThemeById,
   validateExportRequest,
   type ExportFormat,
   type ExportProgress,
   type StyleExportResult,
+  type UploadMetadata,
 } from '../export';
 
 export interface BounceReelProgress extends ExportProgress {}
@@ -148,6 +150,8 @@ export interface AutomationExportResponse {
   songTitle: string;
   licence: Song['licence'];
   safeToPost: boolean;
+  /** Ready-to-post Shorts metadata (also written as `<out>.json` by the CLI). */
+  upload: UploadMetadata;
   notes: Array<{ time: number; midi?: number; velocity: number; frameIndex: number }>;
   base64: string;
   objectUrl: string;
@@ -648,6 +652,30 @@ export function createBounceEngine(
     return song;
   }
 
+  function uploadMetadataFor(
+    song: Song,
+    style: StyleFactory,
+    result: Pick<StyleExportResult, 'duration' | 'videoCodec' | 'audioCodec' | 'seed' | 'styleId'>,
+  ): UploadMetadata {
+    return buildUploadMetadata({
+      song: {
+        id: song.id,
+        title: song.title,
+        composer: song.composer,
+        licence: song.licence,
+        safeToPost: song.safeToPost,
+      },
+      style: {
+        id: result.styleId || style.id,
+        title: style.title,
+      },
+      seed: result.seed,
+      duration: result.duration,
+      videoCodec: result.videoCodec,
+      audioCodec: result.audioCodec,
+    });
+  }
+
   async function exportVideo(
     request: AutomationExportRequest = {},
   ): Promise<AutomationExportResponse> {
@@ -691,6 +719,7 @@ export function createBounceEngine(
         songTitle: exportedSong.title,
         licence: exportedSong.licence,
         safeToPost: exportedSong.safeToPost,
+        upload: uploadMetadataFor(exportedSong, currentFactory, result),
         notes: result.notes.map((n) => ({
           time: n.time,
           midi: n.midi,
@@ -985,6 +1014,7 @@ export function createBounceEngine(
           songTitle: currentSong.title,
           licence: currentSong.licence,
           safeToPost: currentSong.safeToPost,
+          upload: uploadMetadataFor(currentSong, currentFactory, result),
           notes: result.notes.map((n) => ({
             time: n.time,
             midi: n.midi,

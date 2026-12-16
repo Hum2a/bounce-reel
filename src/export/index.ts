@@ -37,3 +37,15 @@ export {
   validateStyleParams,
   type ExportRequestValidationInput,
 } from './validateExportRequest';
+export {
+  SUGGESTED_TITLE_MAX_CHARS,
+  buildSuggestedCopy,
+  buildSuggestedTitle,
+  buildUploadMetadata,
+  type BuildSuggestedCopyInput,
+  type BuildUploadMetadataInput,
+  type SuggestedUploadCopy,
+  type UploadMetadata,
+  type UploadSongInfo,
+  type UploadStyleInfo,
+} from './uploadMetadata';
