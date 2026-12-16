@@ -548,9 +548,17 @@ async function exportInPage(page, cli) {
     return await triggerBrowserExport(page, request);
   } catch (err) {
     // Strict mp4 can fail on Chromium builds without H.264; fall back to auto WebM for remux.
-    if (cli.format !== 'mp4') throw err;
+    // Do not retry validation / concurrency / timeout failures as codec issues.
+    const message = err instanceof Error ? err.message : String(err);
+    const nonCodec =
+      /Unknown (style|theme|song)\b/i.test(message) ||
+      /Unknown styleParam\b/i.test(message) ||
+      /styleParams\./i.test(message) ||
+      /already in progress/i.test(message) ||
+      /timed out after/i.test(message);
+    if (cli.format !== 'mp4' || nonCodec) throw err;
     process.stderr.write(
-      `MP4 encode unavailable in-browser (${err instanceof Error ? err.message : String(err)}). ` +
+      `MP4 encode unavailable in-browser (${message}). ` +
         'Retrying with format=auto, then remuxing to H.264+AAC via ffmpeg…\n',
     );
     return await triggerBrowserExport(page, { ...request, format: 'auto' });

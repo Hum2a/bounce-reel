@@ -34,11 +34,27 @@ import {
   PHYSICS_SUBSTEP,
   buildUploadMetadata,
   exportStyleVideo,
+  requireThemeById,
+  validateExportRequest,
   type ExportFormat,
   type ExportProgress,
   type StyleExportResult,
   type UploadMetadata,
 } from '../export';
+
+export interface BounceReelProgress extends ExportProgress {}
+
+export interface BounceReelLastError {
+  message: string;
+  name: string;
+}
+
+type BounceReelWindow = Window & {
+  __bounceReel?: Record<string, unknown>;
+  __bounceReelProgress?: BounceReelProgress;
+  __bounceReelLastError?: BounceReelLastError;
+  __bounceReelLastExport?: AutomationExportResponse;
+};
 
 export interface BounceSettings {
   gravity: number;
@@ -120,6 +136,11 @@ export interface AutomationExportRequest {
   format?: ExportFormat;
   includeBackgroundMusic?: boolean;
   onProgress?: (progress: ExportProgress) => void;
+  /**
+   * Abort the export after this many milliseconds.
+   * Rejects with a timeout error; also abortable via `cancelExport()`.
+   */
+  timeoutMs?: number;
 }
 
 export interface AutomationExportResponse {
@@ -407,13 +428,70 @@ export function createBounceEngine(
     });
   }
 
+  function bounceWindow(): BounceReelWindow {
+    return window as BounceReelWindow;
+  }
+
+  function publishProgress(progress: ExportProgress): void {
+    const snapshot: BounceReelProgress = { ...progress };
+    bounceWindow().__bounceReelProgress = snapshot;
+    window.dispatchEvent(
+      new CustomEvent('bouncereel:progress', { detail: snapshot }),
+    );
+  }
+
+  function publishLastError(error: unknown): void {
+    const err = error instanceof Error ? error : new Error(String(error));
+    bounceWindow().__bounceReelLastError = {
+      message: err.message,
+      name: err.name,
+    };
+  }
+
+  function clearLastError(): void {
+    bounceWindow().__bounceReelLastError = undefined;
+  }
+
   async function runExport(
     overrides: Partial<AutomationExportRequest> = {},
+    options: { strict?: boolean } = {},
   ): Promise<StyleExportResult> {
-    if (exporting) throw new Error('An export is already in progress.');
+    if (exporting) {
+      const busy = new Error(
+        'An export is already in progress. Wait for it to finish, or call cancelExport() first.',
+      );
+      publishLastError(busy);
+      throw busy;
+    }
+
+    if (options.strict) {
+      validateExportRequest({
+        style: overrides.style,
+        theme: overrides.theme,
+        song: overrides.song,
+        styleParams: overrides.styleParams,
+        fallbackStyleId: overrides.style ?? settings().styleId,
+      });
+    }
 
     exportAbort = new AbortController();
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    let timedOut = false;
+    const timeoutMs =
+      overrides.timeoutMs !== undefined &&
+      Number.isFinite(overrides.timeoutMs) &&
+      overrides.timeoutMs > 0
+        ? overrides.timeoutMs
+        : undefined;
+    if (timeoutMs !== undefined) {
+      timeoutId = setTimeout(() => {
+        timedOut = true;
+        exportAbort?.abort();
+      }, timeoutMs);
+    }
+
     exporting = true;
+    clearLastError();
     callbacks.onDownload(null);
     runState = 'paused';
     updateTransport();
@@ -454,7 +532,10 @@ export function createBounceEngine(
     };
 
     const themeKey = overrides.theme ?? s.theme;
-    const theme = THEMES[themeKey] ?? THEMES.dark;
+    // Strict export paths validate theme first; UI / preview still fall back.
+    const theme = options.strict
+      ? requireThemeById(themeKey)
+      : (THEMES[themeKey] ?? THEMES.dark);
     const params = {
       ...defaultStyleParams(styleRegistry.get(styleId)),
       ...s.styleParams,
@@ -476,6 +557,7 @@ export function createBounceEngine(
         includeBackgroundMusic: overrides.includeBackgroundMusic ?? false,
         signal: exportAbort.signal,
         onProgress: (p: ExportProgress) => {
+          publishProgress(p);
           setStatus(p.message);
           if (p.frameCount && p.frame != null) {
             callbacks.onProgress({
@@ -493,6 +575,14 @@ export function createBounceEngine(
       );
       return result;
     } catch (error) {
+      if (timedOut && timeoutMs !== undefined) {
+        const timeoutError = new Error(`Export timed out after ${timeoutMs}ms.`);
+        timeoutError.name = 'TimeoutError';
+        publishLastError(timeoutError);
+        setStatus(timeoutError.message);
+        throw timeoutError;
+      }
+      publishLastError(error);
       if (error instanceof DOMException && error.name === 'AbortError') {
         setStatus('Export cancelled.');
         throw error;
@@ -501,6 +591,7 @@ export function createBounceEngine(
       setStatus(message);
       throw error;
     } finally {
+      if (timeoutId !== undefined) clearTimeout(timeoutId);
       exporting = false;
       exportAbort = null;
       canvas.width = STAGE_WIDTH;
@@ -598,63 +689,78 @@ export function createBounceEngine(
   async function exportVideo(
     request: AutomationExportRequest = {},
   ): Promise<AutomationExportResponse> {
-    const songSources = [request.song, request.melody, request.midiBase64].filter(
-      (v) => v !== undefined && v !== null && v !== '',
-    );
-    if (songSources.length > 1) {
-      throw new Error('Use only one of song, melody, or midiBase64.');
-    }
+    try {
+      const songSources = [request.song, request.melody, request.midiBase64].filter(
+        (v) => v !== undefined && v !== null && v !== '',
+      );
+      if (songSources.length > 1) {
+        throw new Error('Use only one of song, melody, or midiBase64.');
+      }
 
-    if (request.song) {
-      const song = requireSongById(request.song);
-      currentSong = song;
-      callbacks.onSongsChange(songs, song.id);
-    } else if (request.melody) {
-      loadMelody(request.melody);
-    } else if (request.midiBase64) {
-      const parsed = parseMidiBase64(request.midiBase64, {
-        title: request.title,
-        composer: request.composer,
+      // Strict: reject unknown ids / bad styleParams before mutating engine state.
+      // Song id is only checked when provided — melody / midiBase64 have no catalogue id.
+      validateExportRequest({
+        style: request.style,
+        theme: request.theme,
+        song: request.song,
+        styleParams: request.styleParams,
+        fallbackStyleId: request.style ?? settings().styleId,
       });
-      loadMelody({
-        title: parsed.title,
-        composer: parsed.composer,
-        notes: parsed.notes,
-      });
-    }
-    if (request.style) setStyle(request.style, request.seed);
-    else if (request.seed !== undefined) setSeed(request.seed);
 
-    const result = await runExport(request);
-    const objectUrl = URL.createObjectURL(result.blob);
-    const exportedSong = currentSong;
-    return {
-      blob: result.blob,
-      filename: result.filename,
-      mimeType: result.mimeType,
-      width: result.width,
-      height: result.height,
-      fps: result.fps,
-      duration: result.duration,
-      videoCodec: result.videoCodec,
-      audioCodec: result.audioCodec,
-      format: result.format,
-      styleId: result.styleId,
-      seed: result.seed,
-      songId: exportedSong.id,
-      songTitle: exportedSong.title,
-      licence: exportedSong.licence,
-      safeToPost: exportedSong.safeToPost,
-      upload: uploadMetadataFor(exportedSong, currentFactory, result),
-      notes: result.notes.map((n) => ({
-        time: n.time,
-        midi: n.midi,
-        velocity: n.velocity,
-        frameIndex: n.frameIndex,
-      })),
-      base64: await blobToBase64(result.blob),
-      objectUrl,
-    };
+      if (request.song) {
+        const song = requireSongById(request.song);
+        currentSong = song;
+        callbacks.onSongsChange(songs, song.id);
+      } else if (request.melody) {
+        loadMelody(request.melody);
+      } else if (request.midiBase64) {
+        const parsed = parseMidiBase64(request.midiBase64, {
+          title: request.title,
+          composer: request.composer,
+        });
+        loadMelody({
+          title: parsed.title,
+          composer: parsed.composer,
+          notes: parsed.notes,
+        });
+      }
+      if (request.style) setStyle(request.style, request.seed);
+      else if (request.seed !== undefined) setSeed(request.seed);
+
+      const result = await runExport(request, { strict: true });
+      const objectUrl = URL.createObjectURL(result.blob);
+      const exportedSong = currentSong;
+      return {
+        blob: result.blob,
+        filename: result.filename,
+        mimeType: result.mimeType,
+        width: result.width,
+        height: result.height,
+        fps: result.fps,
+        duration: result.duration,
+        videoCodec: result.videoCodec,
+        audioCodec: result.audioCodec,
+        format: result.format,
+        styleId: result.styleId,
+        seed: result.seed,
+        songId: exportedSong.id,
+        songTitle: exportedSong.title,
+        licence: exportedSong.licence,
+        safeToPost: exportedSong.safeToPost,
+        upload: uploadMetadataFor(exportedSong, currentFactory, result),
+        notes: result.notes.map((n) => ({
+          time: n.time,
+          midi: n.midi,
+          velocity: n.velocity,
+          frameIndex: n.frameIndex,
+        })),
+        base64: await blobToBase64(result.blob),
+        objectUrl,
+      };
+    } catch (error) {
+      publishLastError(error);
+      throw error;
+    }
   }
 
   function catalogueStyles(): StyleCatalogueEntry[] {
@@ -871,7 +977,7 @@ export function createBounceEngine(
     }),
   };
 
-  (window as unknown as { __bounceReel: Record<string, unknown> }).__bounceReel = {
+  bounceWindow().__bounceReel = {
     ...api,
     snapshot: () => api.getSnapshot(),
     play: () => startPlaying(),
@@ -879,28 +985,47 @@ export function createBounceEngine(
       resetRun();
       startPlaying();
     },
+    /** Abort the in-flight export (same as the UI Cancel button). */
+    cancelExport,
   };
 
   if (query.get('export') === '1') {
     const titleOverride = query.get('title');
+    const timeoutRaw = query.get('timeoutMs');
+    const timeoutMs =
+      timeoutRaw && Number.isFinite(Number(timeoutRaw))
+        ? Number(timeoutRaw)
+        : undefined;
+
     void (async () => {
       try {
-        const result = await runExport(
-          titleOverride
-            ? {
-                melody: {
-                  title: titleOverride,
-                  composer: currentSong.composer,
-                  notes: [...currentSong.notes],
-                },
-              }
-            : songParam
-              ? { song: songParam }
-              : undefined,
-        );
-        (
-          window as unknown as { __bounceReelLastExport?: AutomationExportResponse }
-        ).__bounceReelLastExport = {
+        // URL-mode exports are strict: unknown ?style= / ?theme= / ?song= fail loudly
+        // (normal page loads still use the lenient fallbacks applied during init).
+        const request: AutomationExportRequest = {
+          ...(styleParam ? { style: styleParam } : {}),
+          ...(themeParam ? { theme: themeParam } : {}),
+          ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+        };
+
+        if (titleOverride) {
+          request.melody = {
+            title: titleOverride,
+            composer: currentSong.composer,
+            notes: [...currentSong.notes],
+          };
+        } else if (songParam) {
+          request.song = songParam;
+        }
+
+        validateExportRequest({
+          style: request.style,
+          theme: request.theme,
+          song: request.song,
+          fallbackStyleId: request.style ?? settings().styleId,
+        });
+
+        const result = await runExport(request, { strict: true });
+        bounceWindow().__bounceReelLastExport = {
           blob: result.blob,
           filename: result.filename,
           mimeType: result.mimeType,
@@ -928,7 +1053,8 @@ export function createBounceEngine(
           objectUrl: URL.createObjectURL(result.blob),
         };
         document.documentElement.dataset.exportReady = '1';
-      } catch {
+      } catch (error) {
+        publishLastError(error);
         document.documentElement.dataset.exportReady = 'error';
       }
     })();

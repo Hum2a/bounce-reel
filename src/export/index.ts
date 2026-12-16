@@ -26,6 +26,18 @@ export {
   type StyleExportResult,
 } from './encode';
 export {
+  describeStyleParams,
+  listValidSongIds,
+  listValidStyleIds,
+  listValidThemeIds,
+  requireSongId,
+  requireStyleById,
+  requireThemeById,
+  validateExportRequest,
+  validateStyleParams,
+  type ExportRequestValidationInput,
+} from './validateExportRequest';
+export {
   SUGGESTED_TITLE_MAX_CHARS,
   buildSuggestedCopy,
   buildSuggestedTitle,
