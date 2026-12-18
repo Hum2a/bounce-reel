@@ -223,7 +223,7 @@ export async function exportStyleVideo(input: StyleExportInput): Promise<StyleEx
 
   const videoSource = new CanvasSource(canvas, {
     codec: plan.videoCodec,
-    quality: new Quality({ bitrate: 12_000_000, bitrateMode: 'constant' }),
+    quality: new Quality({ bitrate: 20_000_000, bitrateMode: 'constant' }),
     keyFrameInterval: 2,
     latencyMode: 'quality',
     ...(plan.fullCodecString ? { fullCodecString: plan.fullCodecString } : {}),
