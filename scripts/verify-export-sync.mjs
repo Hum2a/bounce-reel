@@ -212,7 +212,7 @@ async function verifyStyle(page, style) {
 function matchOnsets(notes, onsets) {
   // Prefer onsets within ±one frame of the scheduled time, then fall back
   // to nearest unused. Stops false-positive peaks from stealing matches.
-  const frameSlack = 1 / 30 + 0.008;
+  const frameSlack = 1 / result.fps + 0.008;
   const used = new Set();
   return notes.map((note, i) => {
     let best = -1;
