@@ -22,7 +22,7 @@ import {
 export const PHYSICS_SUBSTEP = 1 / 240;
 
 /** Default export / verification frame rate. */
-export const EXPORT_FPS = 30;
+export const EXPORT_FPS = 60;
 
 export const MAX_TIMELINE_SECONDS = 20 * 60;
 
