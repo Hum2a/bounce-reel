@@ -12,6 +12,7 @@ import { pongDuelStyle } from './pong-duel';
 import { raceStyle } from './race';
 import { rainbowPaintStyle } from './rainbow-paint';
 import { ringEscapeStyle } from './ring-escape';
+import { NEW_FORMAT_STYLES } from './formats/catalog';
 import { spinningPolygonStyle } from './spinning-polygon';
 import type { StyleFactory, StyleRegistry } from './types';
 
@@ -31,6 +32,7 @@ const STYLES: StyleFactory[] = [
   raceStyle,
   marbleRunStyle,
   mergeStyle,
+  ...NEW_FORMAT_STYLES,
 ];
 
 const BY_ID = new Map(STYLES.map((s) => [s.id, s]));
