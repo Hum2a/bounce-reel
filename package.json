@@ -26,8 +26,12 @@
     "deploy": "wrangler deploy -c wrangler.worker.toml",
     "dev": "vite",
     "export": "node --experimental-strip-types scripts/export.mjs",
+    "mcp": "node scripts/bounce-mcp.mjs",
     "preview": "vite preview",
-    "test": "vitest run"
+    "probe": "node scripts/probe-export.mjs",
+    "score:seeds": "node scripts/score-seeds.mjs",
+    "test": "vitest run",
+    "validate:songs": "node scripts/validate-songs.mjs"
   },
   "type": "module",
   "version": "1.0.0"
