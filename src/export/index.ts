@@ -49,3 +49,45 @@ export {
   type UploadSongInfo,
   type UploadStyleInfo,
 } from './uploadMetadata';
+export {
+  scoreSeed,
+  searchBestSeed,
+  type ScoreSeedOptions,
+  type SeedScoreBreakdown,
+} from './seedScorer';
+export {
+  runQaGate,
+  type QaCheckResult,
+  type QaGateInput,
+  type QaReport,
+} from './qaGate';
+export {
+  PLATFORM_PRESETS,
+  buildSrtSidecar,
+  generateAbVariants,
+  generateCaptions,
+  type AbVariantSpec,
+  type CaptionBundle,
+  type PlatformExportPreset,
+  type SocialPlatform,
+  type SubtitleCue,
+} from './captions';
+export {
+  computeRenderHash,
+  getPendingJobs,
+  migrateJobSpecToV2,
+  type BatchCheckpoint,
+  type BatchSpecV2,
+  type ExportJobV2,
+} from './jobSpecV2';
+export {
+  CODEC_NEGOTIATION_MATRIX,
+  EXPORT_ASPECT_PRESETS,
+  PhaseProfiler,
+  clampTrimWindow,
+  estimateExportEtaSeconds,
+  recommendMaxParticles,
+  type AspectPreset,
+  type CodecPreference,
+  type ExportAspectId,
+} from './perfExport';

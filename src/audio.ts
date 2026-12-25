@@ -11,6 +11,11 @@
  * note-ons land at exact StyleScene sound-event times.
  */
 import { midiToFrequency } from './notes';
+import {
+  createMasteringChain,
+  scheduleInstrumentNote,
+  type InstrumentId,
+} from './instruments';
 
 /** How long a note rings after its onset (seconds). */
 export const PIANO_NOTE_DURATION = 1.7;
@@ -69,9 +74,14 @@ export function schedulePianoNote(
  * Background music is intentionally never mixed in here.
  */
 export async function renderMelodyOffline(
-  notes: ReadonlyArray<{ time: number; midi: number; velocity: number }>,
+  notes: ReadonlyArray<{ time: number; midi: number; velocity: number; pan?: number }>,
   durationSeconds: number,
-  options: { sampleRate?: number; volume?: number } = {},
+  options: {
+    sampleRate?: number;
+    volume?: number;
+    instrument?: InstrumentId;
+    mastering?: boolean;
+  } = {},
 ): Promise<AudioBuffer> {
   const sampleRate = options.sampleRate ?? 48_000;
   const volume = options.volume ?? 0.8;
@@ -89,10 +99,23 @@ export async function renderMelodyOffline(
   const offline = new OfflineCtor(2, length, sampleRate);
   const master = offline.createGain();
   master.gain.value = volume;
-  master.connect(offline.destination);
+  const outputNode: AudioNode = options.mastering
+    ? createMasteringChain(offline, offline.destination, 1.0)
+    : offline.destination;
+  master.connect(outputNode);
 
   for (const note of notes) {
-    schedulePianoNote(offline, master, note.midi, note.velocity, note.time);
+    if (options.instrument && options.instrument !== 'piano') {
+      scheduleInstrumentNote(offline, master, options.instrument, note.midi, note.velocity, note.time, {
+        pan: note.pan,
+      });
+    } else if (note.pan !== undefined) {
+      scheduleInstrumentNote(offline, master, 'piano', note.midi, note.velocity, note.time, {
+        pan: note.pan,
+      });
+    } else {
+      schedulePianoNote(offline, master, note.midi, note.velocity, note.time);
+    }
   }
 
   return offline.startRendering();
