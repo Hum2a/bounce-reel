@@ -20,8 +20,12 @@ npm install
 npm run dev      # Vite — usually http://localhost:5173
 npm test         # Vitest
 npm run build    # tsc --noEmit && vite build → dist/
-npm run preview  # serve dist/
-npm run export   # headless Playwright export (see below)
+npm run preview        # serve dist/
+npm run export         # headless Playwright export (see below)
+npm run validate:songs # validate catalogue & safeToPost invariants
+npm run score:seeds    # rank seeds by hook, density, dead air & payoff
+npm run mcp            # start live stdio MCP server for bots
+npm run probe          # ffprobe 60fps/codec verifier for output MP4s
 ```
 
 ## Music licence (factual)
