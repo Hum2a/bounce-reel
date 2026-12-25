@@ -7,7 +7,7 @@
 import { midiToName } from '../notes';
 import { STAGE_WIDTH } from '../physics';
 import { hexWithAlpha, roundRectPath } from './draw';
-import type { Theme } from './types';
+import type { SoundEvent, StyleFactory, StyleResetOpts, StyleScene, Theme } from './types';
 
 /** Okabe-Ito colour-blind-safe accent palette. */
 export const COLOUR_BLIND_SAFE_PALETTE = [
@@ -261,4 +261,70 @@ export function drawNotePopups(
     ctx.restore();
   }
   return alive;
+}
+
+const MAX_ACTIVE_POPUPS = 24;
+
+/**
+ * Wrap any StyleFactory so it automatically renders the shared 0-2.2s hook
+ * banner and bounded floating note-name popups without altering its physics
+ * or determinism.
+ */
+export function withReelPolish(factory: StyleFactory): StyleFactory {
+  return {
+    id: factory.id,
+    title: factory.title,
+    description: factory.description,
+    params: factory.params,
+    create(): StyleScene {
+      const inner = factory.create();
+      let seed = 1;
+      let simTime = 0;
+      let popups: NotePopup[] = [];
+      const spec = STYLE_OVERHAUL_SPECS[factory.id];
+
+      return {
+        id: inner.id,
+        title: inner.title,
+        description: inner.description,
+        params: inner.params,
+        reset(opts: StyleResetOpts): void {
+          seed = opts.seed;
+          simTime = 0;
+          popups = [];
+          inner.reset(opts);
+        },
+        step(dt: number): SoundEvent[] {
+          simTime += dt;
+          const events = inner.step(dt);
+          for (const ev of events) {
+            if (ev.midi !== undefined) {
+              const colour = spec
+                ? COLOUR_BLIND_SAFE_PALETTE[spec.safeAccentIndex % COLOUR_BLIND_SAFE_PALETTE.length]
+                : undefined;
+              popups.push(createNotePopup(ev.x, ev.y, ev.midi, simTime, colour));
+              if (popups.length > MAX_ACTIVE_POPUPS) {
+                popups.splice(0, popups.length - MAX_ACTIVE_POPUPS);
+              }
+            }
+          }
+          return events;
+        },
+        draw(ctx: CanvasRenderingContext2D, t: number, theme: Theme): void {
+          inner.draw(ctx, t, theme);
+          popups = drawNotePopups(ctx, popups, t);
+          const hook = inner.hookText?.() || selectHookText(factory.id, seed);
+          if (hook) drawHookBanner(ctx, hook, t, theme);
+        },
+        isFinished(): boolean {
+          return inner.isFinished();
+        },
+        progress: inner.progress ? () => inner.progress!() : undefined,
+        hookText(): string | null {
+          return inner.hookText?.() || selectHookText(factory.id, seed);
+        },
+        lastNoteName: inner.lastNoteName ? () => inner.lastNoteName!() : undefined,
+      };
+    },
+  };
 }
