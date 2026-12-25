@@ -36,4 +36,38 @@ describe('15 existing style overhauls (PRJ-2265..PRJ-2279)', () => {
     expect(p.text).toBe('C4');
     expect(p.born).toBe(1.5);
   });
+
+  it('wires hookText into all 15 original styles via styleRegistry', () => {
+    const original15 = styleRegistry.list().slice(0, 15);
+    for (const factory of original15) {
+      const scene = factory.create();
+      scene.reset({
+        seed: 7,
+        song: {
+          id: 'test',
+          title: 'Test',
+          composer: 'Test',
+          notes: [60, 62, 64, 65],
+          licence: 'original',
+          safeToPost: true,
+        },
+        params: {},
+        shared: {
+          gravity: 900,
+          bounciness: 0.96,
+          targetSpeed: 620,
+          circleRadius: 216,
+          shrinking: false,
+          shrinkRate: 4.2,
+          minCircleRadius: 104,
+          ballColour: '#ffd166',
+          trail: true,
+          trailLength: 24,
+          flash: true,
+        },
+      });
+      const hook = scene.hookText?.();
+      expect(hook, `Expected hookText() for ${factory.id}`).toBeTruthy();
+    }
+  });
 });

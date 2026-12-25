@@ -13,25 +13,26 @@ import { raceStyle } from './race';
 import { rainbowPaintStyle } from './rainbow-paint';
 import { ringEscapeStyle } from './ring-escape';
 import { NEW_FORMAT_STYLES } from './formats/catalog';
+import { withReelPolish } from './reelPolish';
 import { spinningPolygonStyle } from './spinning-polygon';
 import type { StyleFactory, StyleRegistry } from './types';
 
 const STYLES: StyleFactory[] = [
   classicStyle,
-  ringEscapeStyle,
-  growStyle,
-  gravityFlipStyle,
-  multiplyStyle,
-  spinningPolygonStyle,
-  rainbowPaintStyle,
-  pongDuelStyle,
-  bouncingLogoStyle,
-  harmonyStyle,
-  plinkoStyle,
-  breakerStyle,
-  raceStyle,
-  marbleRunStyle,
-  mergeStyle,
+  withReelPolish(ringEscapeStyle),
+  withReelPolish(growStyle),
+  withReelPolish(gravityFlipStyle),
+  withReelPolish(multiplyStyle),
+  withReelPolish(spinningPolygonStyle),
+  withReelPolish(rainbowPaintStyle),
+  withReelPolish(pongDuelStyle),
+  withReelPolish(bouncingLogoStyle),
+  withReelPolish(harmonyStyle),
+  withReelPolish(plinkoStyle),
+  withReelPolish(breakerStyle),
+  withReelPolish(raceStyle),
+  withReelPolish(marbleRunStyle),
+  withReelPolish(mergeStyle),
   ...NEW_FORMAT_STYLES,
 ];
 
