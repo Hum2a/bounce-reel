@@ -35,6 +35,14 @@ import type {
 } from './types';
 import { FINISH_TAIL_SECONDS } from './types';
 
+import {
+  createNotePopup,
+  drawHookBanner,
+  drawNotePopups,
+  selectHookText,
+  type NotePopup,
+} from './reelPolish';
+
 const PARAMS: StyleParam[] = [];
 
 class ClassicScene implements StyleScene {
@@ -53,12 +61,15 @@ class ClassicScene implements StyleScene {
   private ball: BallState = createBall(this.circle, 620);
   private sequencer = new NoteSequencer([]);
   private ripples: Ripple[] = [];
+  private popups: NotePopup[] = [];
   private trail: Array<{ x: number; y: number }> = [];
   private simTime = 0;
   private finishAt: number | null = null;
   private lastNote = '';
+  private seed = 1;
 
   reset(opts: StyleResetOpts): void {
+    this.seed = opts.seed;
     this.song = opts.song;
     this.shared = opts.shared;
     this.circle = {
@@ -69,6 +80,7 @@ class ClassicScene implements StyleScene {
     this.ball = createBall(this.circle, opts.shared.targetSpeed);
     this.sequencer = new NoteSequencer(opts.song.notes);
     this.ripples = [];
+    this.popups = [];
     this.trail = [];
     this.simTime = 0;
     this.finishAt = null;
@@ -113,6 +125,7 @@ class ClassicScene implements StyleScene {
     if (note === null) return [];
 
     this.lastNote = midiToName(note);
+    this.popups.push(createNotePopup(impact.x, impact.y, note, this.simTime));
     if (this.sequencer.finished && this.finishAt === null) {
       this.finishAt = this.simTime + FINISH_TAIL_SECONDS;
     }
@@ -136,8 +149,14 @@ class ClassicScene implements StyleScene {
       drawTitle(ctx, theme, song.title, song.composer);
     }
 
+    const hook = this.hookText();
+    if (hook) {
+      drawHookBanner(ctx, hook, simTime, theme);
+    }
+
     drawRing(ctx, this.circle, theme);
     this.ripples = drawRipples(ctx, this.ripples, simTime, theme);
+    this.popups = drawNotePopups(ctx, this.popups, simTime);
 
     if (shared?.trail) {
       drawTrail(ctx, this.trail, shared.ballColour, this.ball.radius);
@@ -162,7 +181,7 @@ class ClassicScene implements StyleScene {
   }
 
   hookText(): string | null {
-    return null;
+    return selectHookText(this.id, this.seed);
   }
 
   lastNoteName(): string {
