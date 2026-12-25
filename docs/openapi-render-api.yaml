@@ -1,0 +1,42 @@
+openapi: 3.1.0
+info:
+  title: Bounce Reel Render API
+  version: 1.0.0
+  description: Contract for automated Bounce Reel rendering jobs (PRJ-2378).
+paths:
+  /api/v1/styles:
+    get:
+      summary: List all registered reel styles and parameter schemas
+      responses:
+        '200':
+          description: Array of style definitions
+  /api/v1/songs:
+    get:
+      summary: List catalogue songs (defaults to safeOnly=true)
+      parameters:
+        - name: safeOnly
+          in: query
+          schema:
+            type: boolean
+            default: true
+      responses:
+        '200':
+          description: Array of song metadata entries
+  /api/v1/jobs:
+    post:
+      summary: Queue a deterministic v2 render job
+      responses:
+        '202':
+          description: Job accepted with renderHash and status URL
+  /api/v1/jobs/{jobId}:
+    get:
+      summary: Fetch render job status, progress, QA report, and sidecar metadata
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Job status payload
