@@ -34,6 +34,7 @@ import type {
   Theme,
 } from './types';
 import { FINISH_TAIL_SECONDS } from './types';
+import { drawRunnerBackground, drawRunnerTint } from './runnerBackground';
 
 import {
   createNotePopup,
@@ -43,7 +44,36 @@ import {
   type NotePopup,
 } from './reelPolish';
 
-const PARAMS: StyleParam[] = [];
+const PARAMS: StyleParam[] = [
+  {
+    key: 'background',
+    label: 'Background',
+    type: 'select',
+    options: [
+      { value: 'theme', label: 'Theme gradient' },
+      { value: 'runner', label: 'Endless runner' },
+    ],
+    default: 'theme',
+  },
+  {
+    key: 'runnerSpeed',
+    label: 'Runner speed',
+    type: 'range',
+    min: 0.25,
+    max: 2.5,
+    step: 0.05,
+    default: 1,
+  },
+  {
+    key: 'runnerTint',
+    label: 'Runner tint',
+    type: 'range',
+    min: 0,
+    max: 1.5,
+    step: 0.05,
+    default: 1,
+  },
+];
 
 class ClassicScene implements StyleScene {
   readonly id = 'classic';
@@ -67,9 +97,11 @@ class ClassicScene implements StyleScene {
   private finishAt: number | null = null;
   private lastNote = '';
   private seed = 1;
+  private styleParams: Record<string, unknown> = {};
 
   reset(opts: StyleResetOpts): void {
     this.seed = opts.seed;
+    this.styleParams = opts.params;
     this.song = opts.song;
     this.shared = opts.shared;
     this.circle = {
@@ -144,7 +176,18 @@ class ClassicScene implements StyleScene {
   draw(ctx: CanvasRenderingContext2D, simTime: number, theme: Theme): void {
     const shared = this.shared;
     const song = this.song;
-    fillBackground(ctx, theme);
+    if (this.styleParams.background === 'runner') {
+      drawRunnerBackground(ctx, simTime, {
+        seed: this.seed,
+        speed: typeof this.styleParams.runnerSpeed === 'number' ? this.styleParams.runnerSpeed : 1,
+      });
+      drawRunnerTint(
+        ctx,
+        typeof this.styleParams.runnerTint === 'number' ? this.styleParams.runnerTint : 1,
+      );
+    } else {
+      fillBackground(ctx, theme);
+    }
     if (song) {
       drawTitle(ctx, theme, song.title, song.composer);
     }
