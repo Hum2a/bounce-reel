@@ -111,13 +111,25 @@ describe('validateExportRequest', () => {
     ).not.toThrow();
   });
 
-  it('rejects styleParams for a style with no params when keys are present', () => {
+  it('rejects unknown styleParams and accepts the runner background', () => {
     expect(() =>
       validateExportRequest({
         style: 'classic',
         styleParams: { anything: true },
       }),
-    ).toThrow(/has no styleParams/);
+    ).toThrow(/Unknown styleParam 'anything' for style 'classic'/);
+    expect(() =>
+      validateExportRequest({
+        style: 'classic',
+        styleParams: { background: 'runner', runnerSpeed: 1, runnerTint: 1 },
+      }),
+    ).not.toThrow();
+    expect(() =>
+      validateExportRequest({
+        style: 'classic',
+        styleParams: { background: 'subway' },
+      }),
+    ).toThrow(/background/);
   });
 });
 

@@ -68,7 +68,7 @@ Ids are exact; unknown ids fail on automation (see [Strict validation](#strict-v
 
 | id | Title | `styleParams` |
 | --- | --- | --- |
-| `classic` | Classic | _(none)_ |
+| `classic` | Classic | `background` theme\|runner (theme); `runnerSpeed` 0.25..2.5 (1); `runnerTint` 0..1.5 (1) — runner is an original procedural endless-runner world behind a transparent colour layer |
 | `ring-escape` | Ring Escape | `ringCount` 1..3 (2); `gapWidth` 18..70 (28); `gapsPerRing` 1..3 (1); `spinSpeed` 0.2..2.4 (1.05); `growGap` toggle (false) |
 | `grow` | Grow | `variant` ball\|circle\|both (ball); `growth` 1..12 (4); `maxSize` 40..180 (140); `hueShift` 8..60 (28); `burstAtMax` toggle (true) |
 | `gravity-flip` | Gravity Flip | `flipTrigger` impacts\|time\|impact (impacts); `flipEvery` 1..12 (4); `flipAngle` 90\|180 (`'90'`); `showIndicator` toggle (true) |
